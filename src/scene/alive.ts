@@ -66,7 +66,7 @@ export function createAlive(
       ? [mood.progress >= 1 ? "I graduated! PancakeSwap, here I am." : `My curve is ${pct} full. Keep me fed!`, "I'm really on BNB Chain now."]
       : [];
     const by: Record<Stage, string[]> = {
-      pad: [`Hi, I'm $${symbol}!`, "Launch me and I'll come alive for real.", "Poke me. Go on.", "Watch this move.", "Upload your picture and I'll wear it in 3D."],
+      pad: [`Hi, I'm $${symbol}!`, "Launch me and I'll come alive for real.", "Poke me. Go on.", "Watch this move.", "Upload your picture and I'll wear it in 3D.", "Tap Launch and Trade to get started!", "Come hang out with us on Telegram."],
       ride: ["Don't look down!", "Walking on a rocket. Normal day.", "Higher!"],
       moon: ["One small step for a coin…", "I can see my blockchain from here!", "Low gravity. Big jumps."],
     };

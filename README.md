@@ -1,6 +1,19 @@
 # Crypto Junkie: your coin comes alive
 
-A Three.js launchpad concept. Add a token name, symbol and icon, watch the flat logo stand up into 3D, then ride a rocket to the moon.
+**Launch a meme coin with a face and a voice.** Add a name, symbol and icon, watch the flat logo stand up into 3D, ride a rocket to the moon, then launch it on BNB Chain, trade it and rally your community on Telegram.
+
+## Telegram and the Launch & Trade popup
+
+Set your group link in `src/config.ts` (`TELEGRAM_URL`). The popup then shows **Join Telegram** and adds the link to promo posts. It also offers:
+
+- **Launch**: opens the wallet launch flow.
+- **Trade**: opens `genius.fun/token/<address>`.
+- **Add liquidity**: opens PancakeSwap pools. Only graduated tokens have a pool.
+- **Promote**: ready-made posts to copy or share on Telegram. Nothing is posted automatically.
+
+To open the site inside Telegram, host it over HTTPS, create a bot with @BotFather and set the URL as its Mini App or menu button.
+
+The mascot speaks with the most natural English voice your device offers (browser speech synthesis), so it sounds different from device to device. Browsers stay silent until the first tap.
 
 - **2D to 3D badge**: the logo is traced once as vector paths (`src/brand/logo.ts`) and used for both the flat SVG and the extruded 3D model.
 - **Live mascot**: blinks, winks, bobs and follows your pointer.
@@ -10,7 +23,7 @@ A Three.js launchpad concept. Add a token name, symbol and icon, watch the flat 
 - **Bonding curve toy**: pretend buys and sells move the price and fire the engine.
 - **Effects**: engine glow, speed streaks, shooting stars, confetti on touchdown.
 - **Postcard**: save the moon landing as a PNG.
-- **The little guy**: the Junkie mascot in 3D (or your uploaded icon with eyes, arms and legs). He dances, spins, talks, It walks around the rocket, surfs the nose, hops onto the moon, talks (optional voice), sleeps, and jumps when poked. For a real token it reacts to its bonding curve every 10 seconds.
+- **The little guy**: the Junkie mascot in 3D (or your uploaded icon with eyes, arms and legs). He dances, spins, walks around the rocket, surfs the nose, hops onto the moon, talks out loud, sleeps, and jumps when poked. For a real token it reacts to its bonding curve every 10 seconds.
 - **Moon landing**: shockwaves, fireworks, a moon base, Earth in the sky and a token profile with supply.
 
 ## Real launches

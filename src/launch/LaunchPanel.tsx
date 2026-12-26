@@ -3,6 +3,7 @@ import { getAddress, type Hash } from "viem";
 import { Logo } from "../brand/Logo";
 import type { Launch } from "../lib/launch";
 import { useSession } from "../wallet/session";
+import { TELEGRAM_URL } from "../config";
 import { FACTORY } from "./chain";
 import {
   confirmLaunch,
@@ -35,6 +36,7 @@ export function LaunchPanel({
   const [feeBps, setFeeBps] = useState(100);
   const [logo, setLogo] = useState("");
   const [description, setDescription] = useState("");
+  const [telegram, setTelegram] = useState(TELEGRAM_URL);
   const [busy, setBusy] = useState<"" | "check" | "sign" | "wait">("");
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDivElement>(null);
@@ -82,6 +84,7 @@ export function LaunchPanel({
         feeBps,
         logo: logo.trim(),
         description: description.trim(),
+        telegram: telegram.trim(),
       });
       if (!alive.current) return;
       setBusy("sign");
@@ -177,6 +180,21 @@ export function LaunchPanel({
               <label className="mt-3 block text-sm font-semibold">
                 Description (optional)
                 <textarea className={field} rows={2} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} />
+              </label>
+              <button
+                type="button"
+                className="mt-1 text-sm font-semibold underline"
+                onClick={() =>
+                  setDescription(
+                    `${value.name} ($${value.ticker}) is a community meme token on BNB Chain with its own 3D mascot. Fair launch on a bonding curve with no presale. Meme tokens are risky and can lose all value.`,
+                  )
+                }
+              >
+                Write a description for me
+              </button>
+              <label className="mt-3 block text-sm font-semibold">
+                Telegram group (optional, public and permanent)
+                <input className={field} value={telegram} onChange={(e) => setTelegram(e.target.value)} placeholder="https://t.me/yourgroup" />
               </label>
             </fieldset>
             <p className="mt-3 text-sm">

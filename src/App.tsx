@@ -3,6 +3,8 @@ import { Color } from "three";
 import { storeIcon } from "./brand/icon";
 import { Logo } from "./brand/Logo";
 import { Builder } from "./components/Builder";
+import { Hub } from "./components/Hub";
+import { hush, speak } from "./lib/voice";
 import { Profile } from "./components/Profile";
 import { aliveToken, pendingLaunch, readLive, type LaunchRecord, type Live } from "./launch/factory";
 import { LaunchPanel } from "./launch/LaunchPanel";
@@ -82,11 +84,19 @@ export default function App() {
   const [panel, setPanel] = useState(false);
   const [record, setRecord] = useState<LaunchRecord | null>(aliveToken.get);
   const [live, setLive] = useState<Live | null>(null);
-  const [voice, setVoice] = useState(false);
+  const [voice, setVoice] = useState(() => {
+    try {
+      return localStorage.getItem("cj-voice") !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const [hub, setHub] = useState(false);
   const [passport, setPassport] = useState(false);
   const bubble = useRef<HTMLDivElement>(null);
-  const speak = useRef(false);
-  speak.current = voice;
+  const voiceOn = useRef(voice);
+  voiceOn.current = voice;
+  const tapped = useRef(0);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const content = useRef<HTMLElement>(null);
@@ -156,12 +166,8 @@ export default function App() {
         calm,
         bubble: bubble.current,
         onSay: (text) => {
-          if (!speak.current || !("speechSynthesis" in window)) return;
-          const u = new SpeechSynthesisUtterance(text.replace("$", ""));
-          u.pitch = 1.8;
-          u.rate = 1.08;
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(u);
+          // A line that follows a tap is an answer, so it is spoken right away
+          if (voiceOn.current) speak(text, Date.now() - tapped.current < 600);
         },
       });
     } catch {
@@ -231,6 +237,35 @@ export default function App() {
     setRecord(r);
     setFlying(0);
     setOwn((o) => ({ ...o, name: r.name, ticker: r.ticker, icon: keepArt ? o.icon : undefined }));
+  };
+
+  useEffect(() => {
+    const tap = () => (tapped.current = Date.now());
+    window.addEventListener("pointerup", tap, true);
+    return () => window.removeEventListener("pointerup", tap, true);
+  }, []);
+
+  // Offer the popup once per visit, unless the visitor is already busy
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        if (sessionStorage.getItem("cj-hub-seen")) return;
+      } catch {
+        /* storage blocked: still show it */
+      }
+      if (window.scrollY < 80 && !busy.current && !pendingLaunch.get()) openHub(false);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const openHub = (greet = true) => {
+    setHub(true);
+    try {
+      sessionStorage.setItem("cj-hub-seen", "1");
+    } catch {
+      /* storage blocked */
+    }
+    if (greet && voiceOn.current) speak("Hey there! Ready to launch? Pick what you want to do, and come join us on Telegram.", true);
   };
 
   useEffect(() => storeIcon(own.icon), [own.icon]);
@@ -394,13 +429,41 @@ export default function App() {
         type="button"
         aria-pressed={voice}
         onClick={() => {
-          if (voice) window.speechSynthesis?.cancel();
+          if (voice) hush();
+          else speak("Hi! It's me. Good to have you here.", true);
+          try {
+            localStorage.setItem("cj-voice", voice ? "off" : "on");
+          } catch {
+            /* storage blocked */
+          }
           setVoice(!voice);
         }}
         className="fixed bottom-4 left-4 z-30 rounded-full bg-ink/90 px-3 py-2 text-xs font-bold text-white"
       >
-        Voice {voice ? "on" : "off"}
+        <span aria-hidden>{voice ? "🔊" : "🔇"} </span>Voice {voice ? "on" : "off"}
       </button>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => openHub()}
+        className="btn btn-primary fixed right-4 bottom-4 z-30 !px-5 !py-3 !text-base shadow-xl"
+      >
+        🚀 Launch &amp; Trade
+      </button>
+      {hub && !panel && (
+        <Hub
+          token={own}
+          record={record && record.name === own.name.trim() && record.ticker === own.ticker ? record : null}
+          live={matches ? live : null}
+          onClose={() => setHub(false)}
+          onLaunch={() => {
+            setHub(false);
+            setFlying(0);
+            if (own.ticker) setPanel(true);
+            else go(1);
+          }}
+        />
+      )}
 
       {panel && (
         <LaunchPanel
@@ -438,7 +501,7 @@ export default function App() {
             <Words text="Your coin comes alive" />
           </h1>
           <p data-fx="rise" className="mt-5 max-w-[27rem] text-lg leading-relaxed sm:mt-7 sm:text-xl">
-            Add a name, a symbol and an icon. Watch your flat logo stand up into 3D, then ride it to the moon.
+            Give your meme coin a face, a voice and a rocket. Pick a name and icon, watch it spring to life in 3D, then launch it on BNB Chain, trade it and rally your crew on Telegram.
           </p>
           <div data-fx="rise" className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 sm:mt-8">
             <button type="button" onClick={() => go(1)} className="btn btn-primary">

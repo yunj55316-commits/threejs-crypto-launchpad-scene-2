@@ -2,6 +2,7 @@
  * Real token launches on BNB Chain through the factory contract in ./chain.
  * The user's own wallet signs; this app never holds keys or funds and takes no fee of its own.
  */
+import { isTelegramLink } from "../config";
 import {
   BaseError,
   createWalletClient,
@@ -34,6 +35,7 @@ export type LaunchOptions = {
   feeBps: number;
   logo: string;
   description: string;
+  telegram: string;
 };
 
 export type LaunchRecord = { address: Address; name: string; ticker: string; hash?: Hash };
@@ -44,7 +46,7 @@ function params(account: Address, name: string, symbol: string, o: LaunchOptions
     symbol,
     logo: o.logo,
     description: o.description,
-    socials: { twitter: "", telegram: "", discord: "", website: "", farcaster: "" },
+    socials: { twitter: "", telegram: o.telegram, discord: "", website: "", farcaster: "" },
     salt: toHex(crypto.getRandomValues(new Uint8Array(32))),
     launchConfigId: 0n,
     pairToken: ZERO,
@@ -72,6 +74,7 @@ export async function prepareLaunch(account: Address, name: string, symbol: stri
   if (!name || !symbol) throw new Error("Give your token a name and a symbol first.");
   if (bytes(name) > 64) throw new Error("That name is too long.");
   if (o.logo && (!/^https:\/\//.test(o.logo) || bytes(o.logo) > 512)) throw new Error("The logo must be an https:// link.");
+  if (o.telegram && (!isTelegramLink(o.telegram) || bytes(o.telegram) > 256)) throw new Error("The Telegram link must look like https://t.me/yourgroup.");
   if (bytes(o.description) > 2048) throw new Error("The description is too long.");
 
   if (findWarnings(name, symbol).length) throw new Error("That name or symbol imitates a well-known coin. Pick an original one.");
