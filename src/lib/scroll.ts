@@ -1,3 +1,4 @@
+import Lenis from "lenis";
 import { clamp } from "./track";
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -15,6 +16,10 @@ export function createScroll(root: HTMLElement, calm: boolean) {
   let vh = window.innerHeight;
   let raf = 0;
   let rideStop: (() => void) | null = null;
+
+  // Inertial wheel scrolling. Touch keeps its native feel, calm mode skips it.
+  const lenis = calm ? null : new Lenis({ autoRaf: true, lerp: 0.085, wheelMultiplier: 0.95 });
+  const jump = (y: number) => (lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : window.scrollTo(0, y));
 
   // offsetTop ignores transforms, so reveals never disturb their own measurement
   const topOf = (el: HTMLElement) => {
@@ -46,10 +51,11 @@ export function createScroll(root: HTMLElement, calm: boolean) {
       const span = vh * 0.26;
       const done = f.top < vh ? 0 : Math.min(f.top - vh * settle + f.delay * vh * 0.035, max - 2);
       const enter = f.top < vh ? 1 : easeOut(clamp((y - done + span) / span));
-      const leave = clamp((y + 105 - f.bottom) / 100);
+      // Copy that is still on screen at the very end of the page never leaves
+      const leave = f.bottom > max + vh * 0.05 ? 0 : clamp((y + vh * (f.el.tagName === "FORM" ? 0.34 : 0.22) - f.bottom) / (vh * 0.16));
       const inv = 1 - enter;
       f.el.style.opacity = String(enter * (1 - leave));
-      if (calm) continue;
+      if (calm || f.kind === "fade") continue;
       const out = -leave * 46;
       f.el.style.transform =
         enter === 1 && leave === 0
@@ -103,14 +109,14 @@ export function createScroll(root: HTMLElement, calm: boolean) {
       inputs.forEach((e) => window.addEventListener(e, cancel, { passive: true }));
       rideStop = cancel;
       if (calm) {
-        window.scrollTo(0, yOf(c));
+        jump(yOf(c));
         finish(true);
         return;
       }
       const tick = (now: number) => {
         const t = clamp((now - start) / ms);
         const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-        window.scrollTo(0, from + (yOf(c) - from) * e);
+        jump(from + (yOf(c) - from) * e);
         if (t < 1) id = requestAnimationFrame(tick);
         else finish(true);
       };
@@ -120,8 +126,10 @@ export function createScroll(root: HTMLElement, calm: boolean) {
   return {
     chapter,
     glide,
+    jump,
     dispose() {
       rideStop?.();
+      lenis?.destroy();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("resize", measure);

@@ -3,6 +3,15 @@ import { readIcon } from "../brand/icon";
 import { Logo } from "../brand/Logo";
 import { cleanTicker, PAINTS, type Launch } from "../lib/launch";
 
+const IDEAS = [
+  ["Moon Noodle", "NOODLE"],
+  ["Sleepy Whale", "SNORE"],
+  ["Toast Protocol", "TOAST"],
+  ["Cosmic Pickle", "PICKLE"],
+  ["Last Brain Cell", "BRAIN"],
+  ["Crypto Junkie", "JUNK"],
+] as const;
+
 const field =
   "mt-1.5 block w-full rounded-2xl border-2 border-ink/20 bg-white px-4 py-3 text-lg font-semibold text-ink outline-none transition-colors placeholder:text-ink/50 hover:border-ink/40 focus:border-ink";
 
@@ -33,6 +42,7 @@ export function Builder({
     }
   };
   const [error, setError] = useState(false);
+  const idea = useRef(-1);
   const ticker = useRef<HTMLInputElement>(null);
 
   return (
@@ -50,7 +60,21 @@ export function Builder({
       }}
       className="pointer-events-auto w-full max-w-md rounded-[2rem] bg-cream p-5 text-ink shadow-[0_30px_60px_-24px_rgba(0,0,0,.6)] sm:p-7"
     >
-      <h2 className="font-display text-4xl leading-none sm:text-[2.75rem]">Create your token</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="font-display text-3xl leading-none sm:text-[2.75rem]">Create your token</h2>
+        <button
+          type="button"
+          onClick={() => {
+            const [name, symbol] = IDEAS[(idea.current = (idea.current + 1) % IDEAS.length)];
+            const others = PAINTS.filter((p) => p.id !== value.paint);
+            setError(false);
+            onChange({ ...value, name, ticker: symbol, paint: others[Math.floor(Math.random() * others.length)].id });
+          }}
+          className="shrink-0 rounded-full border-2 border-ink/20 px-3 py-1.5 text-sm font-bold transition-colors hover:border-ink"
+        >
+          Surprise me
+        </button>
+      </div>
 
       <div className="mt-4 grid grid-cols-[1.5fr_1fr] gap-3">
         <label className="text-sm font-semibold">

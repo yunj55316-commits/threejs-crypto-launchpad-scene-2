@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { paintOf, type Launch } from "../lib/launch";
+import { smooth } from "../lib/track";
 
 export const PLANET_R = 40;
 export const PLANET_Y = -40.35;
@@ -56,7 +57,7 @@ export function createWorld(scene: THREE.Scene) {
 
   // Gantry tower
   const tower = new THREE.Group();
-  tower.position.set(-2.75, -0.1, -1.2);
+  tower.position.set(-3.45, -0.1, -2.3);
   tower.rotation.y = -0.4;
   home.add(tower);
   const bar = (a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.Material) => {
@@ -115,7 +116,7 @@ export function createWorld(scene: THREE.Scene) {
   const cloudMat = matte("#ffffff", 1);
   cloudMat.emissive.set("#8fb8a8");
   cloudMat.emissiveIntensity = 0.28;
-  const clouds: { g: THREE.Group; x: number; s: number }[] = [];
+  const clouds: { g: THREE.Group; x: number; s: number; base: number }[] = [];
   const puffGeo = new THREE.IcosahedronGeometry(1, 4);
   for (let i = 0; i < 26; i++) {
     const g = new THREE.Group();
@@ -135,7 +136,7 @@ export function createWorld(scene: THREE.Scene) {
     g.position.set(Math.cos(ang) * dist, y, low ? -Math.abs(Math.sin(ang) * dist) - 9 : Math.sin(ang) * dist);
     g.scale.setScalar(0.7 + rand() * 0.8);
     scene.add(g);
-    clouds.push({ g, x: g.position.x, s: rand() * 6 });
+    clouds.push({ g, x: g.position.x, s: rand() * 6, base: g.scale.x });
   }
 
   /* ---------- Stars ---------- */
@@ -274,7 +275,9 @@ export function createWorld(scene: THREE.Scene) {
   const sc = new THREE.Vector3();
   const at = new THREE.Vector3();
 
-  function update(time: number, chapter: number, focus: THREE.Vector3) {
+  function update(time: number, chapter: number, focus: THREE.Vector3, eye: THREE.Vector3) {
+    const inFlight = smooth(2.15, 2.7, chapter);
+    const reach = eye.distanceTo(focus);
     home.visible = chapter < 5.2;
     moon.visible = flag.visible = chapter > 4;
     neighbour.visible = chapter > 3.4;
@@ -284,6 +287,9 @@ export function createWorld(scene: THREE.Scene) {
     for (const c of clouds) {
       c.g.visible = chapter < 5;
       c.g.position.x = c.x + Math.sin(time * 0.12 + c.s) * 1.1;
+      // In flight, clouds between the camera and the rocket melt away so they never bury the copy
+      const behind = smooth(reach - 1, reach + 7, eye.distanceTo(c.g.position));
+      c.g.scale.setScalar(Math.max(0.001, c.base * (1 - inFlight * (1 - behind))));
     }
     stars.position.copy(focus);
     stars.rotation.y = time * 0.004;

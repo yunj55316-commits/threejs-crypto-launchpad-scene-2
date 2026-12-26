@@ -4,6 +4,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type { Launch } from "../lib/launch";
 import { clamp, smooth, track } from "../lib/track";
 import { createBadge } from "./badge";
+import { createEffects } from "./effects";
 import { createRocket } from "./rocket";
 import { createWorld, MOON_R, MOON_TOP, MOON_Y, PLANET_R, PLANET_Y } from "./world";
 
@@ -24,11 +25,19 @@ const T = {
   aim: track([[0, 3.5], [1, 2.6], [2, 2.2], [3, 1.8], [6, 2.4], [7, 3.7]]),
   shift: track([[0, 0.23], [1, -0.2], [2, 0], [3, 0.2], [4, -0.2], [5, 0.2], [6, -0.23], [6.6, 0], [7, 0.12]]),
   // On narrow screens the rocket sits above the copy, except on the moon.
-  phoneZoom: track([[0, 1.5], [1, 2.35], [2, 1.5], [3, 1.5], [4, 1.95], [5, 1.6], [6, 1.65], [6.6, 1.42], [7, 1.5]]),
-  lift: track([[0, -0.2], [1, -0.27], [2, 0], [3, -0.2], [5, -0.2], [6, -0.27], [6.6, 0], [7, 0.17]]),
+  phoneZoom: track([[0, 1.5], [1, 2.35], [2, 1.5], [3, 1.5], [4, 2.5], [5, 1.6], [6, 1.65], [6.6, 1.42], [7, 1.5]]),
+  lift: track([[0, -0.2], [1, -0.27], [2, 0], [3, -0.2], [4, -0.31], [5, -0.2], [6, -0.27], [6.6, 0], [7, 0.17]]),
 };
 
-export type SceneHandle = { setLaunch: (l: Launch) => void; replay: () => void; dispose: () => void };
+export type SceneHandle = {
+  setLaunch: (l: Launch) => void;
+  replay: () => void;
+  /** A burst of thrust and sparks, fired by trades and lift off. */
+  boost: (strength?: number) => void;
+  /** The current frame composited over the sky, as a PNG. */
+  snapshot: (sky: [string, string], caption: string) => Promise<Blob | null>;
+  dispose: () => void;
+};
 
 export function createScene(
   canvas: HTMLCanvasElement,
@@ -68,6 +77,10 @@ export function createScene(
 
   const badge = createBadge(opts.calm);
   scene.add(badge.group);
+  const effects = createEffects(scene, rocket.group, opts.calm);
+  let kick = 0;
+  let speed = 0;
+  let landed = false;
   const pointer = new THREE.Vector2();
   const onPointer = (e: PointerEvent) =>
     pointer.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
@@ -106,6 +119,22 @@ export function createScene(
       "YXZ",
     );
     g.position.y += Math.sin(t * 1.4) * 0.09 * alive;
+  }
+
+  /* The wingman never leaves the frame, hides under the header, or crowds the trading panel. */
+  const ndc = new THREE.Vector3();
+  function keepBadgeInFrame(c: number, narrow: boolean) {
+    const lead = smooth(1.15, 1.75, c);
+    const g = badge.group;
+    g.scale.multiplyScalar(Math.max(0.001, smooth(0.25, 0.7, Math.abs(c - 4))));
+    if (lead <= 0) return;
+    camera.updateMatrixWorld();
+    ndc.copy(g.position).project(camera);
+    const x = clamp(ndc.x, narrow ? -0.68 : -0.8, narrow ? 0.68 : 0.72);
+    const y = clamp(ndc.y, -0.7, narrow ? 0.6 : 0.64);
+    if (x === ndc.x && y === ndc.y) return;
+    ndc.set(x, y, ndc.z).unproject(camera);
+    g.position.lerp(ndc, lead);
   }
 
   /* Exhaust: clay puffs that fall from the nozzle and roll out along the ground. */
@@ -210,7 +239,9 @@ export function createScene(
     controls.update();
 
     const flying = clamp((c - 2) * 2) * clamp((6.9 - c) * 6);
-    const thrust = T.thrust(c);
+    kick *= Math.exp(-dt * 2.2);
+    speed += (Math.min(1, Math.abs(step) / Math.max(raw, 0.001)) - speed) * (1 - Math.exp(-dt * 5));
+    const thrust = T.thrust(c) * (1 + kick * 0.7 + speed * 0.25);
     const shake = opts.calm ? 0 : clamp(1 - Math.abs(c - 1.95) * 2.4) * 0.035;
     const g = rocket.group;
     g.position.set(
@@ -223,7 +254,7 @@ export function createScene(
     const ready = smooth(1.15, 1.6, c);
     g.visible = ready > 0.01;
     g.scale.setScalar(Math.max(0.001, ready));
-    world.update(t, c, g.position);
+    world.update(t, c, g.position, camera.position);
     updateSmoke(t, c, T.smoke(c) * ready);
 
     const narrow = W < 900;
@@ -240,7 +271,14 @@ export function createScene(
     keepOut(PLANET_Y, PLANET_R + 1.1);
     if (c > 5) keepOut(MOON_Y, MOON_R + 1.4);
     camera.lookAt(target);
+    // A touch of wider lens at speed
+    camera.fov = 32 + (opts.calm ? 0 : speed * 4 + kick * 2);
     camera.setViewOffset(W, H, narrow ? 0 : -T.shift(c) * W, narrow ? -T.lift(c) * H : 0, W, H);
+
+    keepBadgeInFrame(c, narrow);
+    if (c > 6.93 && !landed) effects.burst(g.position, 1);
+    landed = c > 6.93 || (landed && c > 6.6);
+    effects.update(t, dt, c, target, thrust * ready, speed);
 
     sun.target.position.copy(target);
     sun.position.copy(target).add(off.set(11, 19, 13));
@@ -264,6 +302,32 @@ export function createScene(
       repaint();
     },
     replay: badge.replay,
+    boost(strength = 1) {
+      if (opts.calm) return;
+      kick = Math.min(1.5, kick + strength);
+      if (rocket.group.visible) effects.burst(rocket.group.position, strength * 0.35);
+    },
+    snapshot(sky, caption) {
+      const out = document.createElement("canvas");
+      const src = renderer.domElement;
+      out.width = src.width;
+      out.height = src.height;
+      const g = out.getContext("2d")!;
+      const fill = g.createLinearGradient(0, 0, 0, out.height);
+      fill.addColorStop(0, sky[0]);
+      fill.addColorStop(1, sky[1]);
+      g.fillStyle = fill;
+      g.fillRect(0, 0, out.width, out.height);
+      // The drawing buffer is only readable in the same task as the render
+      renderer.render(scene, camera);
+      g.drawImage(src, 0, 0);
+      const size = Math.round(Math.min(out.width, out.height) * 0.09);
+      g.font = `${size}px "Rubik Wet Paint", sans-serif`;
+      g.textBaseline = "top";
+      g.fillStyle = "#bfe23c";
+      g.fillText(caption, size * 0.5, size * 0.5, out.width - size);
+      return new Promise((resolve) => out.toBlob(resolve, "image/png"));
+    },
     dispose() {
       renderer.setAnimationLoop(null);
       ro.disconnect();
@@ -274,6 +338,7 @@ export function createScene(
           (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: THREE.Material) => m.dispose());
         }
       });
+      effects.dispose();
       rocket.dispose();
       badge.dispose();
       window.removeEventListener("pointermove", onPointer);

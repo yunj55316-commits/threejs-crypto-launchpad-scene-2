@@ -3,6 +3,7 @@ import { Color } from "three";
 import { storeIcon } from "./brand/icon";
 import { Logo } from "./brand/Logo";
 import { Builder } from "./components/Builder";
+import { Curve } from "./components/Curve";
 import { Manifest } from "./components/Manifest";
 import { launchLink, readLaunch, SAMPLES, type Launch } from "./lib/launch";
 import { createScroll } from "./lib/scroll";
@@ -28,6 +29,7 @@ const STATIONS = [
   { c: 1, label: "Create" },
   { c: 2, label: "Ignition" },
   { c: 3, label: "Clouds" },
+  { c: 4, label: "Fuel" },
   { c: 6, label: "Orbit" },
   { c: 7, label: "Moon" },
 ];
@@ -70,6 +72,8 @@ export default function App() {
   const [count, setCount] = useState<number | null>(null);
   const [copied, setCopied] = useState<"idle" | "ok" | "failed">("idle");
   const [noGl, setNoGl] = useState(false);
+  const [fill, setFill] = useState(0.22);
+  const [ready, setReady] = useState(false);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const content = useRef<HTMLElement>(null);
@@ -77,6 +81,11 @@ export default function App() {
   const word = useRef<HTMLDivElement>(null);
   const altitude = useRef<HTMLSpanElement>(null);
   const needle = useRef<HTMLSpanElement>(null);
+  const progress = useRef<HTMLDivElement>(null);
+  const hud = useRef<HTMLDivElement>(null);
+  const gauge = useRef<HTMLDivElement>(null);
+  const percent = useRef<HTMLSpanElement>(null);
+  const sky = useRef<[string, string]>(["#1b272c", "#27433f"]);
   const scene = useRef<SceneHandle | null>(null);
   const scroll = useRef<ReturnType<typeof createScroll> | null>(null);
   const busy = useRef(false);
@@ -97,8 +106,18 @@ export default function App() {
       a.lerpColors(SKY[i][0], SKY[i + 1][0], f);
       b.lerpColors(SKY[i][1], SKY[i + 1][1], f);
       const el = shell.current!;
-      el.style.setProperty("--sky-a", `#${a.getHexString()}`);
-      el.style.setProperty("--sky-b", `#${b.getHexString()}`);
+      sky.current = [`#${a.getHexString()}`, `#${b.getHexString()}`];
+      el.style.setProperty("--sky-a", sky.current[0]);
+      el.style.setProperty("--sky-b", sky.current[1]);
+
+      progress.current!.style.transform = `scaleX(${clamp(c / 7)})`;
+      const h = hud.current!;
+      const lit = smooth(1.7, 1.9, c) * (1 - smooth(2.3, 2.55, c));
+      h.style.opacity = String(lit);
+      h.style.visibility = lit > 0.01 ? "visible" : "hidden";
+      const power = Math.round(smooth(1.68, 2.2, c) * 100);
+      gauge.current!.style.transform = `scaleX(${power / 100})`;
+      percent.current!.textContent = `${power}%`;
 
       const w = word.current!;
       const show = smooth(1.42, 1.62, c) * (1 - smooth(2.3, 2.6, c));
@@ -138,6 +157,7 @@ export default function App() {
   }, [active]);
 
   useEffect(() => storeIcon(own.icon), [own.icon]);
+  useEffect(() => setReady(true), []);
 
   const go = (c: number) => scroll.current?.glide(c, 1400);
 
@@ -146,7 +166,7 @@ export default function App() {
     if (!s || busy.current) return;
     busy.current = true;
     (document.activeElement as HTMLElement | null)?.blur();
-    if (s.chapter() > 3) window.scrollTo(0, 0);
+    if (s.chapter() > 3) s.jump(0);
     const ready = await s.glide(1.64, 1300);
     if (ready) {
       const mark = window.scrollY;
@@ -160,10 +180,29 @@ export default function App() {
         }
       }
       setCount(null);
-      if (stayed) await s.glide(7, 19000);
+      if (stayed) {
+        scene.current?.boost(1.2);
+        await s.glide(7, 19000);
+      }
     }
     busy.current = false;
   }, []);
+
+  const trade = (next: number) => {
+    if (next > fill) scene.current?.boost(next >= 1 ? 1.5 : 0.7);
+    setFill(next);
+  };
+
+  const postcard = async () => {
+    const blob = await scene.current?.snapshot(sky.current, `$${ticker} has landed`);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${ticker.toLowerCase()}-on-the-moon.png`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   const copy = async () => {
     try {
@@ -202,8 +241,25 @@ export default function App() {
         ref={canvas}
         aria-label={`3D badge and rocket for $${ticker}. Drag to look around.`}
         role="img"
-        className="fixed inset-x-0 top-0 h-lvh w-full cursor-grab active:cursor-grabbing"
+        className={`fixed inset-x-0 top-0 h-lvh w-full cursor-grab transition-opacity duration-1000 active:cursor-grabbing ${ready ? "opacity-100" : "opacity-0"}`}
       />
+
+      {/* Keeps the header readable when the badge or clouds pass under it */}
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[25] h-28 bg-gradient-to-b from-ink/80 to-transparent" />
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-40 h-1">
+        <div ref={progress} className="h-full origin-left bg-sun" style={{ transform: "scaleX(0)" }} />
+      </div>
+
+      <div ref={hud} aria-hidden className="pointer-events-none invisible fixed inset-x-0 bottom-8 z-30 mx-auto w-[min(22rem,calc(100%-2.5rem))] rounded-3xl bg-ink/85 p-4 opacity-0">
+        <p className="flex items-baseline justify-between">
+          <span className="font-display text-2xl leading-none text-sun">Ignition</span>
+          <span ref={percent} className="font-semibold tabular-nums">0%</span>
+        </p>
+        <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white/10">
+          <div ref={gauge} className="h-full origin-left bg-gradient-to-r from-[#1f8f78] to-sun" style={{ transform: "scaleX(0)" }} />
+        </div>
+        <p className="mt-2 text-sm">Keep scrolling to lift off</p>
+      </div>
 
       <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-3 p-4 sm:px-8 sm:py-6">
         <button
@@ -244,6 +300,8 @@ export default function App() {
 
       <main ref={content} className="pointer-events-none relative z-20 overflow-x-clip">
         <section data-chapter className="chapter lg:justify-center lg:pb-28">
+          <div className="relative isolate">
+          <span aria-hidden data-fx="fade" className="scrim" />
           <h1 className="max-w-[9ch] font-display text-[clamp(3rem,7vw,7.25rem)] leading-[0.95] text-sun [text-shadow:0_3px_0_#10191d,0_0_24px_rgba(16,25,29,.7)]">
             <Words text="Your coin comes alive" />
           </h1>
@@ -258,6 +316,7 @@ export default function App() {
               Replay 2D to 3D
             </button>
             <p className="font-semibold">{noGl ? "3D needs WebGL, which is off here" : "Scroll to fly, drag to see the depth"}</p>
+          </div>
           </div>
         </section>
 
@@ -285,15 +344,27 @@ export default function App() {
           <section
             key={r.title}
             data-chapter
-            className={`chapter lg:min-h-[125svh] lg:justify-center ${i > 0 ? "text-white" : ""} ${r.side === "right" ? "lg:items-end lg:pr-44" : ""}`}
+            className={`chapter lg:min-h-[135svh] lg:justify-center ${r.side === "right" ? "lg:items-end lg:pr-44" : ""}`}
           >
-            <div className="max-w-xl">
-              <h2 className="font-display text-[clamp(2.9rem,6.6vw,6.5rem)] leading-[0.9]">
+            <div className="relative isolate w-full max-w-xl">
+              <span aria-hidden data-fx="fade" className="scrim" />
+              <h2 className={`font-display leading-[0.95] ${i === 1 ? "text-[clamp(2.6rem,5vw,4.5rem)]" : "text-[clamp(2.9rem,6.6vw,6.5rem)]"}`}>
                 <Words text={r.title} />
               </h2>
-              <p data-fx={r.side === "right" ? "right" : "left"} className="mt-5 max-w-md text-lg leading-relaxed sm:text-xl">
+              <p data-fx={r.side === "right" ? "right" : "left"} className="mt-4 max-w-md text-lg leading-relaxed sm:text-xl">
                 {r.body}
               </p>
+              {i === 1 && (
+                <div data-fx="rise">
+                  <Curve ticker={ticker} fill={fill} onTrade={trade} />
+                </div>
+              )}
+              {i === 2 && (
+                <p data-fx="rise" className="mt-5 inline-flex items-center gap-3 rounded-full bg-ink/85 py-2.5 pr-5 pl-3 font-semibold">
+                  <span aria-hidden className={`size-3 rounded-full ${fill >= 1 ? "bg-sun" : "bg-[#ffc42b]"}`} />
+                  {fill >= 1 ? "Your demo tank is welded shut" : `Your demo curve is ${Math.round(fill * 100)}% full`}
+                </p>
+              )}
             </div>
           </section>
         ))}
@@ -324,6 +395,11 @@ export default function App() {
               <button type="button" onClick={ride} className="btn btn-plain">
                 Fly again
               </button>
+              {!noGl && (
+                <button type="button" onClick={postcard} className="btn btn-plain">
+                  Save postcard
+                </button>
+              )}
             </div>
             {copied === "failed" && (
               <label className="pointer-events-auto mt-4 block max-w-md text-sm font-semibold">

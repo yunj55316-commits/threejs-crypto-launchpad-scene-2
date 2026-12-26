@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "lenis/dist/lenis.css";
 @import "@fontsource/rubik-wet-paint/latin-400.css";
 @import "@fontsource-variable/instrument-sans/wght.css";
 
@@ -12,6 +13,8 @@
 
 @layer base {
   html {
+    scrollbar-width: thin;
+    scrollbar-color: #3b5a50 #0f171a;
     background: #0f171a;
     color-scheme: light;
   }
@@ -41,11 +44,22 @@
   .chapter {
     @apply flex min-h-svh flex-col items-start justify-end px-5 pt-24 pb-10 sm:px-8 lg:px-[6vw];
   }
+  /* Soft shade behind copy that sits over the 3D scene */
+  .scrim {
+    position: absolute;
+    inset: -3.5rem -4.5rem;
+    z-index: -1;
+    background: radial-gradient(closest-side, rgb(12 22 25 / 0.82), rgb(12 22 25 / 0.55) 60%, transparent);
+  }
   .btn {
     @apply pointer-events-auto inline-block rounded-full px-7 py-4 text-lg leading-none font-bold whitespace-nowrap;
     transition:
       transform 0.18s ease-out,
       background-color 0.18s;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    pointer-events: none;
   }
   .btn:hover {
     transform: translateY(-2px);
