@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { LaunchControls } from "../launch/LaunchControls";
+import type { LaunchRecord } from "../launch/factory";
 import { readIcon } from "../brand/icon";
 import { Logo } from "../brand/Logo";
 import { cleanTicker, PAINTS, type Launch } from "../lib/launch";
@@ -13,26 +15,32 @@ const IDEAS = [
 ] as const;
 
 const field =
-  "mt-1.5 block w-full rounded-2xl border-2 border-ink/20 bg-white px-4 py-3 text-lg font-semibold text-ink outline-none transition-colors placeholder:text-ink/50 hover:border-ink/40 focus:border-ink";
+  "mt-1.5 block w-full rounded-2xl border-2 border-ink/20 bg-white px-4 py-2 text-lg font-semibold text-ink outline-none transition-colors placeholder:text-ink/50 hover:border-ink/40 focus:border-ink";
 
 export function Builder({
   value,
   onChange,
-  onLaunch,
+  record,
+  onLaunched,
+  onTestFlight,
   onReplay,
 }: {
   value: Launch;
   onChange: (l: Launch) => void;
-  onLaunch: () => void;
+  record: LaunchRecord | null;
+  onLaunched: (r: LaunchRecord) => void;
+  onTestFlight: () => void;
   onReplay: () => void;
 }) {
   const [uploadError, setUploadError] = useState("");
+  const [logo, setLogo] = useState("");
+  const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   // The file is read asynchronously, so merge into the newest values
   const latest = useRef(value);
   latest.current = value;
   const upload = async (file?: File) => {
-    if (!file) return;
+    if (!file || busy) return;
     try {
       const icon = await readIcon(file);
       setUploadError("");
@@ -49,21 +57,15 @@ export function Builder({
     <form
       data-fx="right"
       noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!value.ticker) {
-          setError(true);
-          ticker.current?.focus();
-          return;
-        }
-        onLaunch();
-      }}
-      className="pointer-events-auto w-full max-w-md rounded-[2rem] bg-cream p-5 text-ink shadow-[0_30px_60px_-24px_rgba(0,0,0,.6)] sm:p-7"
+      // Enter in a field must never start a paid launch: only the buttons do
+      onSubmit={(e) => e.preventDefault()}
+      className="pointer-events-auto w-full max-w-lg rounded-[2rem] bg-cream p-5 text-ink shadow-[0_30px_60px_-24px_rgba(0,0,0,.6)] sm:px-7"
     >
       <div className="flex items-start justify-between gap-3">
-        <h2 className="font-display text-3xl leading-none sm:text-[2.75rem]">Create your token</h2>
+        <h1 className="font-display text-[1.7rem] leading-none sm:text-4xl">Create your token</h1>
         <button
           type="button"
+          disabled={busy}
           onClick={() => {
             const [name, symbol] = IDEAS[(idea.current = (idea.current + 1) % IDEAS.length)];
             const others = PAINTS.filter((p) => p.id !== value.paint);
@@ -76,6 +78,7 @@ export function Builder({
         </button>
       </div>
 
+      <fieldset disabled={busy} className="min-w-0">
       <div className="mt-4 grid grid-cols-[1.5fr_1fr] gap-3">
         <label className="text-sm font-semibold">
           Token name
@@ -109,8 +112,8 @@ export function Builder({
         </p>
       )}
 
-      <div className="mt-4 flex items-stretch gap-3">
-        <div className="size-24 shrink-0 rounded-2xl bg-[#1e2b30] p-1.5">
+      <div className="mt-3 flex items-stretch gap-3">
+        <div className="size-20 shrink-0 rounded-2xl bg-[#1e2b30] p-1.5">
           <Logo icon={value.icon} ticker={value.ticker} className="size-full" title="Flat 2D preview of your badge" />
         </div>
         <label
@@ -127,7 +130,7 @@ export function Builder({
           className={`flex flex-1 cursor-pointer flex-col justify-center rounded-2xl border-2 border-dashed px-4 py-2 transition-colors has-focus-visible:outline-3 has-focus-visible:outline-[#1f8f78] ${over ? "border-ink bg-sun/40" : "border-ink/30 hover:border-ink"}`}
         >
           <span className="font-bold">{value.icon ? "Change icon" : "Upload icon"}</span>
-          <span className="text-sm">Tap or drop an image. It becomes a 3D icon and your little guy.</span>
+          <span className="text-sm">Tap or drop an image to make it 3D.</span>
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
@@ -155,9 +158,23 @@ export function Builder({
         )}
       </div>
 
+      <label className="mt-2 block text-sm font-semibold">
+        Public logo link (optional)
+        <input
+          className="mt-1 block w-full rounded-xl border-2 border-ink/20 bg-white px-3 py-2 text-base font-normal outline-none focus:border-ink"
+          value={logo}
+          onChange={(e) => setLogo(e.target.value)}
+          placeholder="https://…/logo.png"
+        />
+        <span className="mt-1 block text-xs font-normal">
+          Uploads stay on this device. The on-chain logo needs a link.
+        </span>
+      </label>
+
+      <div className="flex flex-wrap items-end justify-between gap-x-4">
       <fieldset className="mt-3">
         <legend className="text-sm font-semibold">Paint</legend>
-        <div className="mt-2 flex gap-2.5">
+        <div className="mt-2 flex gap-2">
           {PAINTS.map((p) => (
             <label key={p.id} className="cursor-pointer" title={p.name}>
               <input
@@ -168,7 +185,7 @@ export function Builder({
                 onChange={() => onChange({ ...value, paint: p.id })}
               />
               <span
-                className="block size-10 rounded-full border-2 border-ink/15 ring-ink ring-offset-2 ring-offset-cream transition-transform hover:scale-105 peer-checked:ring-3 peer-focus-visible:outline-3 peer-focus-visible:outline-offset-6 peer-focus-visible:outline-[#1f8f78]"
+                className="block size-8 rounded-full border-2 border-ink/15 ring-ink ring-offset-2 ring-offset-cream transition-transform hover:scale-105 peer-checked:ring-3 peer-focus-visible:outline-3 peer-focus-visible:outline-offset-6 peer-focus-visible:outline-[#1f8f78]"
                 style={{ background: `linear-gradient(135deg, ${p.hull} 50%, ${p.trim} 50%)` }}
               />
               <span className="sr-only">{p.name}</span>
@@ -177,7 +194,7 @@ export function Builder({
         </div>
       </fieldset>
 
-      <fieldset className="mt-3">
+      <fieldset className="mt-3 min-w-44 flex-1">
         <legend className="text-sm font-semibold">Side boosters</legend>
         <div className="mt-2 grid grid-cols-3 gap-1 rounded-2xl bg-ink/10 p-1">
           {([0, 2, 4] as const).map((n) => (
@@ -189,7 +206,7 @@ export function Builder({
                 checked={value.boosters === n}
                 onChange={() => onChange({ ...value, boosters: n })}
               />
-              <span className="block rounded-xl py-2.5 text-center font-semibold transition-colors hover:bg-white/60 peer-checked:bg-ink peer-checked:text-cream peer-focus-visible:outline-3 peer-focus-visible:outline-[#1f8f78]">
+              <span className="block rounded-xl py-1.5 text-center text-sm font-semibold transition-colors hover:bg-white/60 peer-checked:bg-ink peer-checked:text-cream peer-focus-visible:outline-3 peer-focus-visible:outline-[#1f8f78]">
                 {n === 0 ? "None" : n === 2 ? "Two" : "Four"}
               </span>
             </label>
@@ -197,10 +214,21 @@ export function Builder({
         </div>
       </fieldset>
 
-      <button type="submit" className="btn btn-primary mt-4 w-full text-xl">
-        Launch {value.ticker ? `$${value.ticker}` : "it"}
-      </button>
-      <p className="mt-3 text-center text-sm">Connect, sign, then launch (0.002 BNB + gas). A free test flight is offered too.</p>
+      </div>
+      </fieldset>
+
+      <LaunchControls
+        value={value}
+        logo={logo}
+        record={record}
+        onBusy={setBusy}
+        onMissingSymbol={() => {
+          setError(true);
+          ticker.current?.focus();
+        }}
+        onLaunched={onLaunched}
+        onTestFlight={onTestFlight}
+      />
     </form>
   );
 }

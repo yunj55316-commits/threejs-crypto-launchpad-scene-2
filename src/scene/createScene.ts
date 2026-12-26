@@ -11,7 +11,7 @@ import { createRocket } from "./rocket";
 import { createWorld, MOON_R, MOON_TOP, MOON_Y, PLANET_R, PLANET_Y } from "./world";
 
 /*
- * Chapters: 0 hero, 1 build, 2 ignition, 3 clouds, 4 climb, 5 lock, 6 manifest, 7 moon.
+ * Chapters: 0 create (front page), 1 story, 2 ignition, 3 clouds, 4 climb, 5 lock, 6 manifest, 7 moon.
  * Every value below is a keyframe track over that chapter number.
  */
 const T = {
@@ -21,14 +21,14 @@ const T = {
   spin: track([[0, 0], [3, 0], [4, -Math.PI], [5, -Math.PI], [6, -2 * Math.PI], [7, -2 * Math.PI]]),
   thrust: track([[0, 0], [1.68, 0], [1.85, 1], [2.6, 1.15], [6.7, 1], [6.95, 0.55], [7, 0]]),
   smoke: track([[0, 0.1], [1.5, 0.12], [1.85, 1], [3, 0.9], [3.7, 0.4], [4, 0], [6.85, 0], [6.94, 0.6], [7, 0]]),
-  theta: track([[0, 0.42], [1, -0.3], [2, 0.06], [3, 0.62], [4, -0.5], [5, 0.45], [6, -0.4], [7, 0.3]]),
-  phi: track([[0, 1.47], [1, 1.5], [2, 1.56], [3, 1.02], [4, 1.62], [5, 1.08], [6, 1.36], [6.6, 1.5], [7, 1.42]]),
-  r: track([[0, 17], [1, 13], [2, 17], [3, 16], [4, 13], [5, 16], [6, 18], [6.6, 34], [7, 17.5]]),
-  aim: track([[0, 3.5], [1, 2.6], [2, 2.2], [3, 1.8], [6, 2.4], [7, 3.7]]),
-  shift: track([[0, 0.23], [1, -0.2], [2, 0], [3, 0.2], [4, -0.2], [5, 0.2], [6, -0.23], [6.6, 0], [7, 0.12]]),
+  theta: track([[0, -0.3], [1, 0.42], [2, 0.06], [3, 0.62], [4, -0.5], [5, 0.45], [6, -0.4], [7, 0.3]]),
+  phi: track([[0, 1.5], [1, 1.47], [2, 1.56], [3, 1.02], [4, 1.62], [5, 1.08], [6, 1.36], [6.6, 1.5], [7, 1.42]]),
+  r: track([[0, 13], [1, 17], [2, 17], [3, 16], [4, 13], [5, 16], [6, 18], [6.6, 34], [7, 17.5]]),
+  aim: track([[0, 2.6], [1, 3.5], [2, 2.2], [3, 1.8], [6, 2.4], [7, 3.7]]),
+  shift: track([[0, -0.2], [1, 0.23], [2, 0], [3, 0.2], [4, -0.2], [5, 0.2], [6, -0.23], [6.6, 0], [7, 0.12]]),
   // On narrow screens the rocket sits above the copy, except on the moon.
-  phoneZoom: track([[0, 1.5], [1, 2.35], [2, 1.5], [3, 1.5], [4, 2.5], [5, 1.6], [6, 1.65], [6.6, 1.42], [7, 1.5]]),
-  lift: track([[0, -0.2], [1, -0.27], [2, 0], [3, -0.2], [4, -0.31], [5, -0.2], [6, -0.27], [6.6, 0], [7, 0.17]]),
+  phoneZoom: track([[0, 2.35], [1, 1.5], [2, 1.5], [3, 1.5], [4, 2.5], [5, 1.6], [6, 1.65], [6.6, 1.42], [7, 1.5]]),
+  lift: track([[0, -0.27], [1, -0.2], [2, 0], [3, -0.2], [4, -0.31], [5, -0.2], [6, -0.27], [6.6, 0], [7, 0.17]]),
 };
 
 export type SceneHandle = {
@@ -114,7 +114,7 @@ export function createScene(
     front.set(Math.sin(theta), 0, Math.cos(theta));
     const g = badge.group;
     // Room for the headline below on phones, and for the whole crown on the create screen
-    const create = smooth(0, 1, c);
+    const create = 1 - smooth(0, 1, c);
     g.position.set(T.x(c), Math.max(3.4, T.y(c) + T.aim(c)) + (narrow ? 0.95 - 0.35 * create : -0.35 * create), 0);
     buddy
       .copy(rocket.group.position)

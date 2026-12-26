@@ -3,11 +3,9 @@ import { Color } from "three";
 import { storeIcon } from "./brand/icon";
 import { Logo } from "./brand/Logo";
 import { Builder } from "./components/Builder";
-import { Hub } from "./components/Hub";
 import { hush, speak } from "./lib/voice";
 import { Profile } from "./components/Profile";
-import { aliveToken, pendingLaunch, readLive, type LaunchRecord, type Live } from "./launch/factory";
-import { LaunchPanel } from "./launch/LaunchPanel";
+import { aliveToken, readLive, type LaunchRecord, type Live } from "./launch/factory";
 import { Curve } from "./components/Curve";
 import { Manifest } from "./components/Manifest";
 import { findCurve } from "./launch/chain";
@@ -32,8 +30,8 @@ const SKY = [
 const ALTITUDE = track([[0, 0], [1.7, 0], [2, 1], [3, 12], [4, 100], [5, 2000], [6, 180000], [7, 384400]]);
 
 const STATIONS = [
-  { c: 0, label: "Pad" },
-  { c: 1, label: "Create" },
+  { c: 0, label: "Create" },
+  { c: 1, label: "Meet" },
   { c: 2, label: "Ignition" },
   { c: 3, label: "Clouds" },
   { c: 4, label: "Fuel" },
@@ -81,7 +79,6 @@ export default function App() {
   const [noGl, setNoGl] = useState(false);
   const [fill, setFill] = useState(0.22);
   const [ready, setReady] = useState(false);
-  const [panel, setPanel] = useState(false);
   const [record, setRecord] = useState<LaunchRecord | null>(aliveToken.get);
   const [live, setLive] = useState<Live | null>(null);
   const [voice, setVoice] = useState(() => {
@@ -91,7 +88,6 @@ export default function App() {
       return true;
     }
   });
-  const [hub, setHub] = useState(false);
   const [passport, setPassport] = useState(false);
   const bubble = useRef<HTMLDivElement>(null);
   const voiceOn = useRef(voice);
@@ -227,11 +223,6 @@ export default function App() {
     scene.current?.setMood({ progress: matches ? (live?.progress ?? 0) : 0, live: !!matches });
   }, [matches, live]);
 
-  // A launch signed before a reload is still waiting for its answer
-  useEffect(() => {
-    if (pendingLaunch.get()) setPanel(true);
-  }, []);
-
   const adopt = (r: LaunchRecord, keepArt: boolean) => {
     aliveToken.set(r);
     setRecord(r);
@@ -244,29 +235,6 @@ export default function App() {
     window.addEventListener("pointerup", tap, true);
     return () => window.removeEventListener("pointerup", tap, true);
   }, []);
-
-  // Offer the popup once per visit, unless the visitor is already busy
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        if (sessionStorage.getItem("cj-hub-seen")) return;
-      } catch {
-        /* storage blocked: still show it */
-      }
-      if (window.scrollY < 80 && !busy.current && !pendingLaunch.get()) openHub(false);
-    }, 6000);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const openHub = (greet = true) => {
-    setHub(true);
-    try {
-      sessionStorage.setItem("cj-hub-seen", "1");
-    } catch {
-      /* storage blocked */
-    }
-    if (greet && voiceOn.current) speak("Hey there! Ready to launch? Pick what you want to do, and come join us on Telegram.", true);
-  };
 
   useEffect(() => storeIcon(own.icon), [own.icon]);
   useEffect(() => setReady(true), []);
@@ -386,8 +354,7 @@ export default function App() {
           <WalletButton
             onLaunch={() => {
               setFlying(0);
-              if (own.ticker) setPanel(true);
-              else go(1);
+              go(0);
             }}
           />
           <p className="hidden rounded-full bg-cream px-4 py-2.5 text-base leading-5 font-semibold text-ink tabular-nums sm:block">
@@ -442,46 +409,6 @@ export default function App() {
       >
         <span aria-hidden>{voice ? "🔊" : "🔇"} </span>Voice {voice ? "on" : "off"}
       </button>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => openHub()}
-        className="btn btn-primary fixed right-4 bottom-4 z-30 !px-5 !py-3 !text-base shadow-xl"
-      >
-        🚀 Launch &amp; Trade
-      </button>
-      {hub && !panel && (
-        <Hub
-          token={own}
-          record={record && record.name === own.name.trim() && record.ticker === own.ticker ? record : null}
-          live={matches ? live : null}
-          onClose={() => setHub(false)}
-          onLaunch={() => {
-            setHub(false);
-            setFlying(0);
-            if (own.ticker) setPanel(true);
-            else go(1);
-          }}
-        />
-      )}
-
-      {panel && (
-        <LaunchPanel
-          value={own}
-          onClose={() => setPanel(false)}
-          onTestFlight={() => {
-            setPanel(false);
-            void ride();
-          }}
-          onLaunched={async (r) => {
-            setPanel(false);
-            adopt(r, r.ticker === own.ticker);
-            scene.current?.react("born");
-            await wait(2500);
-            void ride();
-          }}
-        />
-      )}
       {passport && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/60 p-3 lg:hidden" onClick={() => setPassport(false)}>
           <div onClick={(e) => e.stopPropagation()} className="max-h-full overflow-y-auto">
@@ -494,17 +421,37 @@ export default function App() {
       )}
 
       <main ref={content} className="pointer-events-none relative z-20 overflow-x-clip">
+        <section data-chapter className="chapter pt-[36svh] lg:items-end lg:justify-center lg:pt-20 lg:pb-4 lg:pr-44">
+          <Builder
+            value={own}
+            record={record && record.name === own.name.trim() && record.ticker === own.ticker ? record : null}
+            onChange={(l) => {
+              setOwn(l);
+              setFlying(0);
+              setCopied("idle");
+            }}
+            onReplay={() => scene.current?.replay()}
+            onTestFlight={() => void ride()}
+            onLaunched={async (r) => {
+              adopt(r, r.ticker === own.ticker);
+              scene.current?.react("born");
+              await wait(2500);
+              void ride();
+            }}
+          />
+        </section>
+
         <section data-chapter className="chapter lg:justify-center lg:pb-28">
           <div className="relative isolate">
           <span aria-hidden data-fx="fade" className="scrim" />
-          <h1 className="max-w-[9ch] font-display text-[clamp(3rem,7vw,7.25rem)] leading-[0.95] text-sun [text-shadow:0_3px_0_#10191d,0_0_24px_rgba(16,25,29,.7)]">
+          <h2 className="max-w-[9ch] font-display text-[clamp(3rem,7vw,7.25rem)] leading-[0.95] text-sun [text-shadow:0_3px_0_#10191d,0_0_24px_rgba(16,25,29,.7)]">
             <Words text="Your coin comes alive" />
-          </h1>
+          </h2>
           <p data-fx="rise" className="mt-5 max-w-[27rem] text-lg leading-relaxed sm:mt-7 sm:text-xl">
             Give your meme coin a face, a voice and a rocket. Pick a name and icon, watch it spring to life in 3D, then launch it on BNB Chain, trade it and rally your crew on Telegram.
           </p>
           <div data-fx="rise" className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 sm:mt-8">
-            <button type="button" onClick={() => go(1)} className="btn btn-primary">
+            <button type="button" onClick={() => go(0)} className="btn btn-primary">
               Create your token
             </button>
             <button type="button" onClick={() => scene.current?.replay()} className="btn btn-plain">
@@ -513,22 +460,6 @@ export default function App() {
             <p className="font-semibold">{noGl ? "3D needs WebGL, which is off here" : "Scroll to fly, drag to see the depth"}</p>
           </div>
           </div>
-        </section>
-
-        <section data-chapter className="chapter pt-[42svh] lg:items-end lg:justify-center lg:pt-24 lg:pr-44">
-          <Builder
-            value={own}
-            onChange={(l) => {
-              setOwn(l);
-              setFlying(0);
-              setCopied("idle");
-            }}
-            onReplay={() => scene.current?.replay()}
-            onLaunch={() => {
-              setFlying(0);
-              setPanel(true);
-            }}
-          />
         </section>
 
         <section data-chapter className="h-[170svh]">

@@ -2,14 +2,13 @@
 
 **Launch a meme coin with a face and a voice.** Add a name, symbol and icon, watch the flat logo stand up into 3D, ride a rocket to the moon, then launch it on BNB Chain, trade it and rally your community on Telegram.
 
-## Telegram and the Launch & Trade popup
+## Launching from the front page
 
-Set your group link in `src/config.ts` (`TELEGRAM_URL`). The popup then shows **Join Telegram** and adds the link to promo posts. It also offers:
+The first screen is the **Create your token** form: name, symbol, image upload, paint and boosters, then **Connect → Sign → Launch** in the same card. The site opens no launch popups. Choosing and approving a wallet still happens in the wallet's own window.
 
-- **Launch**: opens the wallet launch flow.
-- **Trade**: opens `genius.fun/token/<address>`.
-- **Add liquidity**: opens PancakeSwap pools. Only graduated tokens have a pool.
-- **Promote**: ready-made posts to copy or share on Telegram. Nothing is posted automatically.
+An uploaded image stays in the browser and drives the 3D mascot. The on-chain logo is the **Public logo link** field, which needs an https link.
+
+After a launch the card shows the contract address with **Trade** and **BscScan** links. Set your Telegram group in `src/config.ts` (`TELEGRAM_URL`) to prefill the launch option.
 
 To open the site inside Telegram, host it over HTTPS, create a bot with @BotFather and set the URL as its Mini App or menu button.
 

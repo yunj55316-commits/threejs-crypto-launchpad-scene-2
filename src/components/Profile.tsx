@@ -59,6 +59,9 @@ export function Profile({
           )}
           <p className="mt-2 text-xs break-all text-white/65">{record.address}</p>
           <p className="mt-2 flex gap-4">
+            <a className={link} href={`https://genius.fun/token/${record.address}`} target="_blank" rel="noreferrer">
+              Trade
+            </a>
             <a className={link} href={`https://bscscan.com/token/${record.address}`} target="_blank" rel="noreferrer">
               BscScan
             </a>
