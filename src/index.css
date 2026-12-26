@@ -1,18 +1,18 @@
 @import "tailwindcss";
-@import "@fontsource/bagel-fat-one/latin-400.css";
+@import "@fontsource/rubik-wet-paint/latin-400.css";
 @import "@fontsource-variable/instrument-sans/wght.css";
 
 @theme {
-  --color-ink: #141848;
-  --color-cream: #fff6e6;
-  --color-sun: #ffc42b;
-  --font-display: "Bagel Fat One", system-ui, sans-serif;
+  --color-ink: #10191d;
+  --color-cream: #f1f7e8;
+  --color-sun: #bfe23c;
+  --font-display: "Rubik Wet Paint", system-ui, sans-serif;
   --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
 }
 
 @layer base {
   html {
-    background: #0b0e30;
+    background: #0f171a;
     color-scheme: light;
   }
   body {
@@ -31,9 +31,9 @@
 
 @layer components {
   .sky {
-    --sky-a: #7cc6f2;
-    --sky-b: #ffe9cc;
-    --fg: #141848;
+    --sky-a: #1e2b30;
+    --sky-b: #27453f;
+    --fg: #ffffff;
   }
   .sky-fill {
     background: linear-gradient(var(--sky-a), var(--sky-b));
@@ -62,7 +62,7 @@
     color: var(--color-ink);
   }
   .btn-primary:hover {
-    background: #ffd35c;
+    background: #d0f255;
   }
   .btn-plain {
     background: var(--color-cream);

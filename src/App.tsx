@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Color } from "three";
+import { storeIcon } from "./brand/icon";
+import { Logo } from "./brand/Logo";
 import { Builder } from "./components/Builder";
 import { Manifest } from "./components/Manifest";
 import { launchLink, readLaunch, SAMPLES, type Launch } from "./lib/launch";
@@ -9,21 +11,21 @@ import { createScene, type SceneHandle } from "./scene/createScene";
 
 /* Sky at each chapter: [zenith, horizon] */
 const SKY = [
-  ["#7cc6f2", "#ffe9cc"],
-  ["#74c1f1", "#ffe3c4"],
-  ["#68b9f0", "#ffdcb8"],
-  ["#5cb0ee", "#c9e9fb"],
-  ["#1c44b8", "#2f62cf"],
-  ["#0d174f", "#1f36a0"],
-  ["#070a28", "#171d62"],
-  ["#090b2c", "#2b2670"],
+  ["#1b272c", "#27433f"],
+  ["#1b272c", "#23524a"],
+  ["#1d3035", "#2c6e5d"],
+  ["#173036", "#3b8a70"],
+  ["#102329", "#1d5a50"],
+  ["#0b181d", "#143b38"],
+  ["#081115", "#10292a"],
+  ["#0a1417", "#1f4a33"],
 ].map((pair) => pair.map((c) => new Color(c)));
 
 const ALTITUDE = track([[0, 0], [1.7, 0], [2, 1], [3, 12], [4, 100], [5, 2000], [6, 180000], [7, 384400]]);
 
 const STATIONS = [
   { c: 0, label: "Pad" },
-  { c: 1, label: "Build" },
+  { c: 1, label: "Create" },
   { c: 2, label: "Ignition" },
   { c: 3, label: "Clouds" },
   { c: 6, label: "Orbit" },
@@ -97,7 +99,6 @@ export default function App() {
       const el = shell.current!;
       el.style.setProperty("--sky-a", `#${a.getHexString()}`);
       el.style.setProperty("--sky-b", `#${b.getHexString()}`);
-      el.style.setProperty("--fg", c > 3.45 ? "#ffffff" : "#141848");
 
       const w = word.current!;
       const show = smooth(1.42, 1.62, c) * (1 - smooth(2.3, 2.6, c));
@@ -135,6 +136,8 @@ export default function App() {
   useEffect(() => {
     scene.current?.setLaunch(active);
   }, [active]);
+
+  useEffect(() => storeIcon(own.icon), [own.icon]);
 
   const go = (c: number) => scroll.current?.glide(c, 1400);
 
@@ -175,7 +178,7 @@ export default function App() {
   const big = count === null ? `$${ticker}` : String(count);
 
   return (
-    <div ref={shell} className="sky relative text-ink">
+    <div ref={shell} className="sky relative text-white">
       <div aria-hidden className="sky-fill pointer-events-none fixed inset-x-0 top-0 h-lvh" />
 
       {/* Sits between the sky and the canvas, so the rocket flies in front of it */}
@@ -185,8 +188,8 @@ export default function App() {
         className="pointer-events-none invisible fixed inset-x-0 top-0 flex h-lvh items-center justify-center overflow-hidden"
       >
         <span
-          className="font-display leading-none whitespace-nowrap text-white"
-          style={{ fontSize: `min(${count === null ? 116 / Math.max(3, big.length) : 60}vw, 78vh)` }}
+          className="font-display leading-none whitespace-nowrap text-sun/25"
+          style={{ fontSize: `min(${count === null ? 104 / Math.max(3, big.length) : 60}vw, 78vh)` }}
         >
           {big}
         </span>
@@ -197,7 +200,7 @@ export default function App() {
 
       <canvas
         ref={canvas}
-        aria-label={`3D rocket painted with $${ticker}. Drag to look around it.`}
+        aria-label={`3D badge and rocket for $${ticker}. Drag to look around.`}
         role="img"
         className="fixed inset-x-0 top-0 h-lvh w-full cursor-grab active:cursor-grabbing"
       />
@@ -206,8 +209,9 @@ export default function App() {
         <button
           type="button"
           onClick={() => go(0)}
-          className="pointer-events-auto rounded-full bg-cream px-5 py-2.5 font-display text-xl leading-none text-ink transition-colors hover:bg-white focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[var(--fg)]"
+          className="pointer-events-auto flex items-center gap-2 rounded-full bg-ink/90 py-1.5 pr-5 pl-2 font-display text-xl leading-none text-sun transition-colors hover:bg-ink focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[var(--fg)]"
         >
+          <Logo className="size-9" title="" />
           Crypto Junkie
         </button>
         <p className="rounded-full bg-cream px-4 py-2.5 text-base leading-5 font-semibold text-ink tabular-nums">
@@ -222,7 +226,7 @@ export default function App() {
         <span
           ref={needle}
           aria-hidden
-          className="absolute right-[-3px] z-10 size-[18px] translate-y-1/2 rounded-full border-4 border-cream bg-[#ee3f27]"
+          className="absolute right-[-3px] z-10 size-[18px] translate-y-1/2 rounded-full border-4 border-cream bg-[#bfe23c]"
         />
         {STATIONS.map((s, i) => (
           <button
@@ -240,17 +244,20 @@ export default function App() {
 
       <main ref={content} className="pointer-events-none relative z-20 overflow-x-clip">
         <section data-chapter className="chapter lg:justify-center lg:pb-28">
-          <h1 className="max-w-[9ch] font-display text-[clamp(3.4rem,8.3vw,8.75rem)] leading-[0.86]">
-            <Words text="Feed the launch habit" />
+          <h1 className="max-w-[9ch] font-display text-[clamp(3rem,7vw,7.25rem)] leading-[0.95] text-sun [text-shadow:0_3px_0_#10191d,0_0_24px_rgba(16,25,29,.7)]">
+            <Words text="Your coin comes alive" />
           </h1>
           <p data-fx="rise" className="mt-5 max-w-[27rem] text-lg leading-relaxed sm:mt-7 sm:text-xl">
-            Crypto Junkie is a launchpad for tokens. Name yours, paint the rocket, and ride it all the way to the moon.
+            Add a name, a symbol and an icon. Watch your flat logo stand up into 3D, then ride it to the moon.
           </p>
           <div data-fx="rise" className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 sm:mt-8">
             <button type="button" onClick={() => go(1)} className="btn btn-primary">
-              Build your rocket
+              Create your token
             </button>
-            <p className="font-semibold">{noGl ? "3D needs WebGL, which is off here" : "Scroll to fly, drag to look around"}</p>
+            <button type="button" onClick={() => scene.current?.replay()} className="btn btn-plain">
+              Replay 2D to 3D
+            </button>
+            <p className="font-semibold">{noGl ? "3D needs WebGL, which is off here" : "Scroll to fly, drag to see the depth"}</p>
           </div>
         </section>
 
@@ -262,6 +269,7 @@ export default function App() {
               setFlying(0);
               setCopied("idle");
             }}
+            onReplay={() => scene.current?.replay()}
             onLaunch={() => {
               setFlying(0);
               ride();
@@ -307,7 +315,7 @@ export default function App() {
               <Words text={`$${ticker} has landed`} />
             </h2>
             <p data-fx="left" className="mt-5 max-w-md text-lg leading-relaxed">
-              Your link remembers the name, the paint and the boosters. Send it, and someone else gets the ride.
+              Your link carries the name, symbol, paint and boosters. Your icon stays on this device, so it is not in the link.
             </p>
             <div data-fx="rise" className="pointer-events-auto mt-6 flex flex-wrap gap-3 self-start">
               <button type="button" onClick={copy} className="btn btn-primary">

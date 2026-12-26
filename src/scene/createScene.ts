@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Launch } from "../lib/launch";
-import { clamp, track } from "../lib/track";
+import { clamp, smooth, track } from "../lib/track";
+import { createBadge } from "./badge";
 import { createRocket } from "./rocket";
 import { createWorld, MOON_R, MOON_TOP, MOON_Y, PLANET_R, PLANET_Y } from "./world";
 
@@ -27,7 +28,7 @@ const T = {
   lift: track([[0, -0.2], [1, -0.27], [2, 0], [3, -0.2], [5, -0.2], [6, -0.27], [6.6, 0], [7, 0.17]]),
 };
 
-export type SceneHandle = { setLaunch: (l: Launch) => void; dispose: () => void };
+export type SceneHandle = { setLaunch: (l: Launch) => void; replay: () => void; dispose: () => void };
 
 export function createScene(
   canvas: HTMLCanvasElement,
@@ -47,7 +48,7 @@ export function createScene(
   scene.environmentIntensity = 0.5;
 
   // Soft key, cool sky fill, warm bounce
-  scene.add(new THREE.HemisphereLight("#dcecff", "#ffd9b0", 1.1));
+  scene.add(new THREE.HemisphereLight("#e3fff4", "#41665a", 1.1));
   const sun = new THREE.DirectionalLight("#fff0d6", 2.3);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -65,9 +66,51 @@ export function createScene(
   const rocket = createRocket();
   scene.add(rocket.group);
 
+  const badge = createBadge(opts.calm);
+  scene.add(badge.group);
+  const pointer = new THREE.Vector2();
+  const onPointer = (e: PointerEvent) =>
+    pointer.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
+  window.addEventListener("pointermove", onPointer, { passive: true });
+  const side = new THREE.Vector3();
+  const front = new THREE.Vector3();
+  const buddy = new THREE.Vector3();
+
+  /*
+   * The badge is the star of the first two chapters, then shrinks into the
+   * rocket's wingman, and stands up again beside it on the moon.
+   */
+  function placeBadge(t: number, c: number, narrow: boolean) {
+    const lead = smooth(1.15, 1.75, c);
+    const landed = smooth(6.8, 7, c);
+    const theta = T.theta(c);
+    side.set(Math.cos(theta), 0, -Math.sin(theta));
+    front.set(Math.sin(theta), 0, Math.cos(theta));
+    const g = badge.group;
+    // Room for the headline below on phones, and for the whole crown on the create screen
+    const create = smooth(0, 1, c);
+    g.position.set(T.x(c), Math.max(3.4, T.y(c) + T.aim(c)) + (narrow ? 0.95 - 0.35 * create : -0.35 * create), 0);
+    buddy
+      .copy(rocket.group.position)
+      .addScaledVector(side, narrow ? (landed > 0.5 ? -2 : 1.9) : 3.5 + landed * 0.15)
+      .addScaledVector(front, 0.5);
+    buddy.y += narrow ? 5.2 - landed * 3 : 4.3;
+    g.position.lerp(buddy, lead);
+    const big = narrow ? 0.72 + 0.12 * create : 1 - 0.22 * create;
+    g.scale.setScalar(big + ((narrow ? 0.22 : 0.3) + landed * (narrow ? 0.05 : 0.18) - big) * lead);
+    const alive = opts.calm ? 0 : badge.morph();
+    g.rotation.set(
+      -pointer.y * 0.07 * alive,
+      theta + (-0.42 + Math.sin(t * 0.6) * 0.24 + pointer.x * 0.18) * alive,
+      Math.sin(t * 0.9) * 0.025 * alive,
+      "YXZ",
+    );
+    g.position.y += Math.sin(t * 1.4) * 0.09 * alive;
+  }
+
   /* Exhaust: clay puffs that fall from the nozzle and roll out along the ground. */
   const PUFFS = 110;
-  const smokeMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1, emissive: "#ffe2c4", emissiveIntensity: 0.22 });
+  const smokeMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1, emissive: "#cfe8b0", emissiveIntensity: 0.22 });
   const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), smokeMat, PUFFS);
   smoke.frustumCulled = false;
   scene.add(smoke);
@@ -177,10 +220,15 @@ export function createScene(
     );
     g.rotation.set(Math.sin(t * 0.7) * 0.03 * flying, T.spin(c), T.tilt(c) + Math.sin(t * 0.8) * 0.025 * flying, "ZXY");
     rocket.update(t, dt, thrust);
+    const ready = smooth(1.15, 1.6, c);
+    g.visible = ready > 0.01;
+    g.scale.setScalar(Math.max(0.001, ready));
     world.update(t, c, g.position);
-    updateSmoke(t, c, T.smoke(c));
+    updateSmoke(t, c, T.smoke(c) * ready);
 
     const narrow = W < 900;
+    placeBadge(t, c, narrow);
+    badge.update(t, raw, pointer, clamp(thrust));
     target.set(T.x(c), T.y(c) + T.aim(c), 0);
     const zoom = narrow ? (W / H < 0.75 ? T.phoneZoom(c) : 1.2) : 1;
     sph.set(
@@ -206,14 +254,16 @@ export function createScene(
     if (!current) return;
     rocket.paint(current);
     world.paint(current);
+    badge.setLaunch(current);
   };
-  document.fonts.load('100px "Bagel Fat One"').then(repaint, () => {});
+  document.fonts.load('100px "Rubik Wet Paint"').then(repaint, () => {});
 
   return {
     setLaunch(l) {
       current = l;
       repaint();
     },
+    replay: badge.replay,
     dispose() {
       renderer.setAnimationLoop(null);
       ro.disconnect();
@@ -225,6 +275,8 @@ export function createScene(
         }
       });
       rocket.dispose();
+      badge.dispose();
+      window.removeEventListener("pointermove", onPointer);
       env.dispose();
       pmrem.dispose();
       renderer.dispose();

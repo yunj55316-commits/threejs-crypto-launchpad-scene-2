@@ -34,7 +34,7 @@ export function createWorld(scene: THREE.Scene) {
   /* ---------- Home planet ---------- */
   const home = new THREE.Group();
   scene.add(home);
-  const ground = add(home, new THREE.SphereGeometry(PLANET_R, 128, 96), matte("#8fd09a"), 0, PLANET_Y, 0);
+  const ground = add(home, new THREE.SphereGeometry(PLANET_R, 128, 96), matte("#2f6b57"), 0, PLANET_Y, 0);
   ground.castShadow = false;
 
   const onPlanet = (o: THREE.Object3D, angle: number, dist: number, lift = 0) => {
@@ -44,10 +44,10 @@ export function createWorld(scene: THREE.Scene) {
     o.quaternion.setFromUnitVectors(UP, dir);
   };
 
-  const concrete = matte("#f3e6d3");
-  const red = matte("#ee3f27", 0.5);
-  const yellow = matte("#ffc42b", 0.5);
-  const navy = matte("#2a2f6b", 0.6);
+  const concrete = matte("#cfd9d2");
+  const red = matte("#1f8f78", 0.5);
+  const yellow = matte("#bfe23c", 0.5);
+  const navy = matte("#1e2b30", 0.6);
 
   add(home, new THREE.CylinderGeometry(4.1, 4.5, 0.6, 72), concrete, 0, -0.42, 0);
   add(home, new THREE.CylinderGeometry(2.3, 2.3, 0.12, 64), navy, 0, -0.07, 0);
@@ -95,9 +95,9 @@ export function createWorld(scene: THREE.Scene) {
   onPlanet(hangar, -2.35, 12, -0.05);
   home.add(hangar);
 
-  const leafA = matte("#4fae7c");
-  const leafB = matte("#2f8f73");
-  const trunk = matte("#b9794c");
+  const leafA = matte("#7fbf3a");
+  const leafB = matte("#1f8f78");
+  const trunk = matte("#835a40");
   for (let i = 0; i < 80; i++) {
     const t = new THREE.Group();
     const s = 0.6 + rand() * 0.8;
@@ -113,7 +113,7 @@ export function createWorld(scene: THREE.Scene) {
 
   /* ---------- Clouds ---------- */
   const cloudMat = matte("#ffffff", 1);
-  cloudMat.emissive.set("#c9defa");
+  cloudMat.emissive.set("#8fb8a8");
   cloudMat.emissiveIntensity = 0.28;
   const clouds: { g: THREE.Group; x: number; s: number }[] = [];
   const puffGeo = new THREE.IcosahedronGeometry(1, 4);
@@ -156,7 +156,7 @@ export function createWorld(scene: THREE.Scene) {
   dctx.arc(16, 16, 14, 0, 7);
   dctx.fill();
   const starMat = new THREE.PointsMaterial({
-    color: "#fff3d6",
+    color: "#efffc2",
     map: new THREE.CanvasTexture(dot),
     size: 0.75,
     transparent: true,
@@ -175,7 +175,7 @@ export function createWorld(scene: THREE.Scene) {
   const bolt = new THREE.CylinderGeometry(0.2, 0.2, 0.2, 4);
   const coinGeo = mergeGeometries([new THREE.CylinderGeometry(0.48, 0.48, 0.14, 36), rimA, rimB, bolt].map(flat))!;
   const coinMat = new THREE.MeshPhysicalMaterial({
-    color: "#ffc42b",
+    color: "#bfe23c",
     roughness: 0.28,
     metalness: 0.35,
     clearcoat: 0.6,
@@ -198,8 +198,8 @@ export function createWorld(scene: THREE.Scene) {
 
   /* ---------- Ringed neighbour ---------- */
   const neighbour = new THREE.Group();
-  add(neighbour, new THREE.SphereGeometry(5, 64, 48), matte("#ff8f7a", 0.7));
-  const ring = add(neighbour, new THREE.TorusGeometry(8, 0.7, 12, 120), matte("#ffd9a8", 0.7));
+  add(neighbour, new THREE.SphereGeometry(5, 64, 48), matte("#1f8f78", 0.7));
+  const ring = add(neighbour, new THREE.TorusGeometry(8, 0.7, 12, 120), matte("#bfe23c", 0.7));
   ring.scale.z = 0.12;
   ring.rotation.set(1.25, 0.3, 0);
   neighbour.position.set(26, 92, -62);
@@ -227,7 +227,7 @@ export function createWorld(scene: THREE.Scene) {
     pos.setXYZ(i, p.x, p.y, p.z);
   }
   moonGeo.computeVertexNormals();
-  const moon = add(scene, moonGeo, matte("#ffe6a6", 0.95), 0, MOON_Y, 0);
+  const moon = add(scene, moonGeo, matte("#dcef9a", 0.95), 0, MOON_Y, 0);
   moon.castShadow = false;
 
   /* ---------- Flag ---------- */
@@ -261,9 +261,9 @@ export function createWorld(scene: THREE.Scene) {
     fctx.fillStyle = c.hull;
     fctx.textAlign = "center";
     fctx.textBaseline = "middle";
-    fctx.font = `240px "Bagel Fat One", sans-serif`;
+    fctx.font = `240px "Rubik Wet Paint", sans-serif`;
     const size = Math.min(240, (240 * 660) / fctx.measureText(l.ticker || "?").width);
-    fctx.font = `${size}px "Bagel Fat One", sans-serif`;
+    fctx.font = `${size}px "Rubik Wet Paint", sans-serif`;
     fctx.fillText(l.ticker || "?", 384, 250);
     flagTex.needsUpdate = true;
   }

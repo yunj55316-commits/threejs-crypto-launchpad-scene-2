@@ -1,3 +1,5 @@
+import { storedIcon } from "../brand/icon";
+
 export type Paint = {
   id: string;
   name: string;
@@ -11,9 +13,12 @@ export type Launch = {
   ticker: string;
   paint: string;
   boosters: 0 | 2 | 4;
+  /** Uploaded artwork as a data URL. Stays in this browser, never in the link. */
+  icon?: string;
 };
 
 export const PAINTS: Paint[] = [
+  { id: "junkie", name: "Junkie slime", hull: "#f8f9f4", trim: "#1f8f78", accent: "#bfe23c" },
   { id: "tomato", name: "Tomato", hull: "#fff1dc", trim: "#ee3f27", accent: "#ffc42b" },
   { id: "banana", name: "Banana", hull: "#ffc42b", trim: "#1a1e52", accent: "#fff1dc" },
   { id: "bubblegum", name: "Bubblegum", hull: "#ff9fc4", trim: "#c4174f", accent: "#fff1dc" },
@@ -33,7 +38,7 @@ export const SAMPLES: Launch[] = [
 export const cleanTicker = (s: string) =>
   s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 
-const DEFAULT: Launch = { name: "Crypto Junkie", ticker: "JUNK", paint: "tomato", boosters: 2 };
+const DEFAULT: Launch = { name: "Crypto Junkie", ticker: "JUNK", paint: "junkie", boosters: 2 };
 
 /** A launch can be shared as a link: everything lives in the URL hash. */
 export function readLaunch(): Launch {
@@ -44,6 +49,7 @@ export function readLaunch(): Launch {
     ticker: cleanTicker(q.get("t") ?? "") || DEFAULT.ticker,
     paint: paintOf(q.get("p") ?? DEFAULT.paint).id,
     boosters: boosters === 0 || boosters === 4 ? boosters : 2,
+    icon: storedIcon(),
   };
 }
 

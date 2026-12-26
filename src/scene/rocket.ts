@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { loadImage } from "../brand/icon";
 import { paintOf, type Launch } from "../lib/launch";
 
 const HULL_BASE = 0.7;
@@ -131,7 +132,18 @@ export function createRocket() {
     }
   });
 
+  let wanted: Launch | null = null;
+  let art: { src: string; img: HTMLImageElement } | null = null;
+
   function paint(l: Launch) {
+    wanted = l;
+    if (l.icon && art?.src !== l.icon) {
+      const src = l.icon;
+      loadImage(src).then((img) => {
+        art = { src, img };
+        if (wanted?.icon === src) paint(wanted);
+      }, () => {});
+    }
     const p = paintOf(l.paint);
     const { width: W, height: H } = canvas;
     ctx.fillStyle = p.hull;
@@ -153,9 +165,9 @@ export function createRocket() {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const maxLen = H * 0.35;
-    ctx.font = `300px "Bagel Fat One", sans-serif`;
+    ctx.font = `300px "Rubik Wet Paint", sans-serif`;
     const size = Math.min(300, (300 * maxLen) / ctx.measureText(label).width);
-    ctx.font = `${size}px "Bagel Fat One", sans-serif`;
+    ctx.font = `${size}px "Rubik Wet Paint", sans-serif`;
     for (let i = 0; i <= 4; i++) {
       ctx.save();
       ctx.translate((i * W) / 4, H * 0.665);
@@ -163,6 +175,17 @@ export function createRocket() {
       ctx.fillText(label, 0, size * 0.04);
       ctx.restore();
     }
+    if (l.icon && art?.src === l.icon)
+      for (let i = 0; i <= 4; i++) {
+        const x = W / 8 + (i * W) / 4;
+        const y = H * 0.4;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, 150, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(art.img, x - 150, y - 150, 300, 300);
+        ctx.restore();
+      }
     livery.needsUpdate = true;
     trimMat.color.set(p.trim);
     accentMat.color.set(p.accent);

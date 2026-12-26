@@ -12,7 +12,7 @@ export function Manifest({
   const rows = [own, ...SAMPLES];
   return (
     <div className="w-full max-w-xl">
-      <div data-fx="right" className="pointer-events-auto overflow-hidden rounded-[1.75rem] bg-[#171d5c] p-2">
+      <div data-fx="right" className="pointer-events-auto overflow-hidden rounded-[1.75rem] bg-[#142126] p-2">
         <h2 className="px-4 pt-5 font-display text-[clamp(2.1rem,4vw,3.6rem)] leading-[0.95] text-white">
           Try someone else's rocket
         </h2>
@@ -33,11 +33,15 @@ export function Manifest({
                   on ? "bg-cream text-ink" : "text-white hover:bg-white/10"
                 }`}
               >
-                <span
-                  aria-hidden
-                  className="size-10 shrink-0 rounded-full"
-                  style={{ background: `linear-gradient(135deg, ${p.hull} 50%, ${p.trim} 50%)` }}
-                />
+                {l.icon ? (
+                  <img src={l.icon} alt="" className="size-10 shrink-0 rounded-full" />
+                ) : (
+                  <span
+                    aria-hidden
+                    className="size-10 shrink-0 rounded-full"
+                    style={{ background: `linear-gradient(135deg, ${p.hull} 50%, ${p.trim} 50%)` }}
+                  />
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-lg leading-tight font-semibold">{l.name || "Unnamed"}</span>
                   <span className="block text-sm">{i === 0 ? "Your rocket" : "Sample launch"}</span>
