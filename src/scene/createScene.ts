@@ -3,8 +3,10 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Launch } from "../lib/launch";
 import { clamp, smooth, track } from "../lib/track";
+import { createAlive, type Mood } from "./alive";
 import { createBadge } from "./badge";
 import { createEffects } from "./effects";
+import { createLunar } from "./lunar";
 import { createRocket } from "./rocket";
 import { createWorld, MOON_R, MOON_TOP, MOON_Y, PLANET_R, PLANET_Y } from "./world";
 
@@ -37,11 +39,20 @@ export type SceneHandle = {
   /** The current frame composited over the sky, as a PNG. */
   snapshot: (sky: [string, string], caption: string) => Promise<Blob | null>;
   dispose: () => void;
+  /** Live data that drives how the token creature feels. */
+  setMood: (m: Mood) => void;
+  react: (kind: "poke" | "buy" | "sell" | "born") => void;
 };
 
 export function createScene(
   canvas: HTMLCanvasElement,
-  opts: { chapter: () => number; onFrame: (c: number) => void; calm: boolean },
+  opts: {
+    chapter: () => number;
+    onFrame: (c: number) => void;
+    calm: boolean;
+    bubble: HTMLElement | null;
+    onSay: (text: string) => void;
+  },
 ): SceneHandle {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -78,6 +89,8 @@ export function createScene(
   const badge = createBadge(opts.calm);
   scene.add(badge.group);
   const effects = createEffects(scene, rocket.group, opts.calm);
+  const alive = createAlive(scene, rocket.group, opts);
+  const lunar = createLunar(scene, opts.calm);
   let kick = 0;
   let speed = 0;
   let landed = false;
@@ -126,7 +139,7 @@ export function createScene(
   function keepBadgeInFrame(c: number, narrow: boolean) {
     const lead = smooth(1.15, 1.75, c);
     const g = badge.group;
-    g.scale.multiplyScalar(Math.max(0.001, smooth(0.25, 0.7, Math.abs(c - 4))));
+    g.scale.multiplyScalar(Math.max(0.001, smooth(0.25, 0.7, Math.abs(c - 4)) * (1 - smooth(6.7, 6.95, c))));
     if (lead <= 0) return;
     camera.updateMatrixWorld();
     ndc.copy(g.position).project(camera);
@@ -203,6 +216,20 @@ export function createScene(
   ro.observe(canvas);
   resize();
 
+  // Poke the token. A drag that orbits the view is not a poke.
+  const ray = new THREE.Raycaster();
+  const press = new THREE.Vector2();
+  const tap = new THREE.Vector2();
+  const onDown = (e: PointerEvent) => press.set(e.clientX, e.clientY);
+  const onUp = (e: PointerEvent) => {
+    if (press.distanceTo(tap.set(e.clientX, e.clientY)) > 8) return;
+    const box = canvas.getBoundingClientRect();
+    ray.setFromCamera(tap.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), camera);
+    if (ray.intersectObject(alive.object, true).length) alive.react("poke");
+  };
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointerup", onUp);
+
   const target = new THREE.Vector3();
   const off = new THREE.Vector3();
   const sph = new THREE.Spherical();
@@ -265,7 +292,11 @@ export function createScene(
     sph.set(
       T.r(c) * zoom,
       clamp(T.phi(c) + controls.getPolarAngle() - Math.PI / 2, 0.15, 1.9),
-      T.theta(c) + controls.getAzimuthalAngle() + Math.sin(t * 0.22) * 0.05,
+      T.theta(c) +
+        controls.getAzimuthalAngle() +
+        Math.sin(t * 0.22) * 0.05 +
+        // A slow victory lap of the landing site
+        (opts.calm ? 0 : smooth(6.93, 7, c) * Math.sin(t * 0.16) * 0.4),
     );
     camera.position.copy(target).add(off.setFromSpherical(sph));
     keepOut(PLANET_Y, PLANET_R + 1.1);
@@ -276,12 +307,18 @@ export function createScene(
     camera.setViewOffset(W, H, narrow ? 0 : -T.shift(c) * W, narrow ? -T.lift(c) * H : 0, W, H);
 
     keepBadgeInFrame(c, narrow);
-    if (c > 6.93 && !landed) effects.burst(g.position, 1);
+    if (c > 6.93 && !landed) {
+      effects.burst(g.position, 1);
+      lunar.touchdown();
+    }
     landed = c > 6.93 || (landed && c > 6.6);
     effects.update(t, dt, c, target, thrust * ready, speed);
 
     sun.target.position.copy(target);
     sun.position.copy(target).add(off.set(11, 19, 13));
+
+    alive.update(t, dt, c, camera, pointer, { w: W, h: H });
+    lunar.update(t, dt, c, camera);
 
     opts.onFrame(c);
     renderer.render(scene, camera);
@@ -293,6 +330,7 @@ export function createScene(
     rocket.paint(current);
     world.paint(current);
     badge.setLaunch(current);
+    alive.paint(current);
   };
   document.fonts.load('100px "Rubik Wet Paint"').then(repaint, () => {});
 
@@ -302,6 +340,8 @@ export function createScene(
       repaint();
     },
     replay: badge.replay,
+    setMood: alive.setMood,
+    react: alive.react,
     boost(strength = 1) {
       if (opts.calm) return;
       kick = Math.min(1.5, kick + strength);
@@ -332,6 +372,10 @@ export function createScene(
       renderer.setAnimationLoop(null);
       ro.disconnect();
       controls.dispose();
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointerup", onUp);
+      alive.dispose();
+      lunar.dispose();
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
           o.geometry.dispose();

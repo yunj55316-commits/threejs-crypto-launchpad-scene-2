@@ -10,6 +10,12 @@ A Three.js launchpad concept. Add a token name, symbol and icon, watch the flat 
 - **Bonding curve toy**: pretend buys and sells move the price and fire the engine.
 - **Effects**: engine glow, speed streaks, shooting stars, confetti on touchdown.
 - **Postcard**: save the moon landing as a PNG.
+- **Living token**: your coin grows a face, arms and legs. It walks around the rocket, surfs the nose, hops onto the moon, talks (optional voice), sleeps, and jumps when poked. For a real token it reacts to its bonding curve every 10 seconds.
+- **Moon landing**: shockwaves, fireworks, a moon base, Earth in the sky and a token profile with supply.
+
+## Real launches
+
+**Launch** connects the wallet, previews and simulates the transaction, then calls Genius.fun's Configurable factory (`src/launch/genius.ts`). The wallet pays the 0.002 BNB launch fee plus gas. This app takes no fee and holds no keys.
 
 ```bash
 npm install
@@ -23,4 +29,4 @@ npm run build
 - **Genius.fun portal** (header button) reads a token on-chain, checks it against the Genius factories and warns about names that imitate well-known coins (`src/portal/`). Flagged tokens get no trading link.
 - **Warning:** `0x22eba2227e9a96b3ae921b6d0c04edd453c17589` is flagged. Its symbol only looks like "USDC" (it uses letters from other alphabets) and its logo copies USDC's. It is not USDC.
 
-The flight and bonding curve are a toy: the app itself sends no transactions. This is not an official Genius.fun page.
+The test flight and the practice bonding curve are toys. Launching is real and cannot be undone. This is not an official Genius.fun page.

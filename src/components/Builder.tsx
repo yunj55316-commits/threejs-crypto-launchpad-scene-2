@@ -200,7 +200,7 @@ export function Builder({
       <button type="submit" className="btn btn-primary mt-4 w-full text-xl">
         Launch {value.ticker ? `$${value.ticker}` : "it"}
       </button>
-      <p className="mt-3 text-center text-sm">Simulated flight. Nothing here is sent on-chain.</p>
+      <p className="mt-3 text-center text-sm">Real launch on Genius.fun (0.002 BNB + gas). A free test flight is offered first.</p>
     </form>
   );
 }

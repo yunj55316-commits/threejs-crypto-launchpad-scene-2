@@ -53,7 +53,17 @@ function Holdings({ scan }: { scan: Scan | null }) {
   return text ? <p className="mt-3 text-sm font-semibold">{text}</p> : null;
 }
 
-export function Portal({ name, ticker, onClose }: { name: string; ticker: string; onClose: () => void }) {
+export function Portal({
+  name,
+  ticker,
+  onClose,
+  onAdopt,
+}: {
+  name: string;
+  ticker: string;
+  onClose: () => void;
+  onAdopt: (scan: Scan) => void;
+}) {
   const [input, setInput] = useState(FEATURED);
   const [scan, setScan] = useState<Scan | null>(null);
   const [error, setError] = useState("");
@@ -187,6 +197,11 @@ export function Portal({ name, ticker, onClose }: { name: string; ticker: string
                   Open on Genius.fun
                 </a>
               )}
+              {scan.genius && !flagged && (
+                <button type="button" onClick={() => onAdopt(scan)} className="btn mt-2 w-full border-2 border-ink">
+                  Bring it alive in 3D
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -201,12 +216,9 @@ export function Portal({ name, ticker, onClose }: { name: string; ticker: string
           ) : (
             <>
               <p className="mt-2 text-sm">
-                Launch <strong>{name || ticker}</strong> (${ticker}) on Genius.fun. Copy the name and symbol into their form. A real
-                launch costs BNB and can't be undone.
+                Close this, go to Create and press Launch ${ticker}. Your wallet pays Genius.fun's launch fee directly, and a real
+                launch can't be undone.
               </p>
-              <a className={`${link} mt-2 inline-block`} href="https://genius.fun" target="_blank" rel="noreferrer">
-                Go to Genius.fun
-              </a>
             </>
           )}
         </div>

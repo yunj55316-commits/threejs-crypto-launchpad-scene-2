@@ -1,11 +1,11 @@
 /*
- * A toy bonding curve. `fill` is how much of the curve has sold, 0..1.
- * Price rises with the square of supply; raising the whole curve takes RAISE SOL.
+ * A practice bonding curve using Genius.fun's BNB numbers: a 6 BNB virtual reserve,
+ * 1B supply and graduation at 15 BNB. `fill` is how much of the 15 BNB is raised, 0..1.
  */
-const RAISE = 85;
-const P0 = 0.000028;
-const price = (s: number) => P0 * (1 + 14 * s * s);
-const raised = (s: number) => (RAISE * (s + (14 * s * s * s) / 3)) / (1 + 14 / 3);
+const RAISE = 15;
+const PHANTOM = 6;
+const price = (s: number) => (PHANTOM + RAISE * s) ** 2 / (PHANTOM * 1e9);
+const raised = (s: number) => RAISE * s;
 
 const W = 320;
 const H = 104;
@@ -26,7 +26,7 @@ export function Curve({ ticker, fill, onTrade }: { ticker: string; fill: number;
     <div className="pointer-events-auto mt-5 w-full max-w-md rounded-3xl border border-white/10 bg-ink/85 p-4 text-white shadow-2xl backdrop-blur-md sm:p-5">
       <div className="flex items-baseline justify-between gap-3">
         <p className="font-display text-2xl leading-none text-sun">${ticker}</p>
-        <p className="text-sm font-semibold tabular-nums">{price(fill).toFixed(6)} SOL</p>
+        <p className="text-sm font-semibold tabular-nums">{price(fill).toFixed(10)} BNB</p>
       </div>
 
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`Bonding curve, ${pct}% filled`}>
@@ -42,7 +42,7 @@ export function Curve({ ticker, fill, onTrade }: { ticker: string; fill: number;
       <p className="mt-2 flex justify-between text-sm tabular-nums" aria-live="polite">
         <span>{full ? "Curve full, tank welded" : `${pct}% filled`}</span>
         <span>
-          {raised(fill).toFixed(1)} / {RAISE} SOL
+          {raised(fill).toFixed(1)} / {RAISE} BNB
         </span>
       </p>
 

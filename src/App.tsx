@@ -3,11 +3,15 @@ import { Color } from "three";
 import { storeIcon } from "./brand/icon";
 import { Logo } from "./brand/Logo";
 import { Builder } from "./components/Builder";
+import { Profile } from "./components/Profile";
+import { aliveToken, pendingLaunch, readLive, type LaunchRecord, type Live } from "./launch/genius";
+import { LaunchPanel } from "./launch/LaunchPanel";
 import { Curve } from "./components/Curve";
 import { Manifest } from "./components/Manifest";
 import { Portal } from "./portal/Portal";
+import { scanToken } from "./portal/scan";
 import { WalletButton } from "./wallet/WalletButton";
-import { launchLink, readLaunch, SAMPLES, type Launch } from "./lib/launch";
+import { cleanTicker, launchLink, readLaunch, SAMPLES, type Launch } from "./lib/launch";
 import { createScroll } from "./lib/scroll";
 import { clamp, smooth, track } from "./lib/track";
 import { createScene, type SceneHandle } from "./scene/createScene";
@@ -39,7 +43,7 @@ const STATIONS = [
 const RULES = [
   {
     title: "Nobody boards early",
-    body: "No presale and no insider round. The team buys on the same curve, at the same moment, as everyone else.",
+    body: "No presale. All 1,000,000,000 tokens are minted into the curve. For the first 15 seconds most buyers pay a steep, fast-falling anti-sniper fee; the creator is exempt.",
     side: "left",
   },
   {
@@ -49,7 +53,7 @@ const RULES = [
   },
   {
     title: "Then the tank gets welded shut",
-    body: "When the curve fills, the funds move into a public liquidity pool and the pool tokens are burned. No one can drain it.",
+    body: "At 15 BNB the curve is complete. The funds and the reserved tokens move into a PancakeSwap pool whose position is locked for good.",
     side: "left",
   },
 ];
@@ -77,6 +81,14 @@ export default function App() {
   const [fill, setFill] = useState(0.22);
   const [ready, setReady] = useState(false);
   const [portal, setPortal] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const [record, setRecord] = useState<LaunchRecord | null>(aliveToken.get);
+  const [live, setLive] = useState<Live | null>(null);
+  const [voice, setVoice] = useState(false);
+  const [passport, setPassport] = useState(false);
+  const bubble = useRef<HTMLDivElement>(null);
+  const speak = useRef(false);
+  speak.current = voice;
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const content = useRef<HTMLElement>(null);
@@ -95,6 +107,8 @@ export default function App() {
 
   const active = flying === 0 ? own : SAMPLES[flying - 1];
   const ticker = active.ticker || "?";
+
+  const matches = record && record.name === active.name.trim() && record.ticker === active.ticker ? record : null;
 
   useEffect(() => {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -138,7 +152,20 @@ export default function App() {
 
     let raf = 0;
     try {
-      scene.current = createScene(canvas.current!, { chapter: s.chapter, onFrame, calm });
+      scene.current = createScene(canvas.current!, {
+        chapter: s.chapter,
+        onFrame,
+        calm,
+        bubble: bubble.current,
+        onSay: (text) => {
+          if (!speak.current || !("speechSynthesis" in window)) return;
+          const u = new SpeechSynthesisUtterance(text.replace("$", ""));
+          u.pitch = 1.8;
+          u.rate = 1.08;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        },
+      });
     } catch {
       setNoGl(true);
       const loop = () => {
@@ -158,6 +185,55 @@ export default function App() {
   useEffect(() => {
     scene.current?.setLaunch(active);
   }, [active]);
+
+  // The token's heartbeat: watch its real bonding curve and react to trades
+  useEffect(() => {
+    setLive(null);
+    if (!matches) return;
+    let stopped = false;
+    let timer = 0;
+    let curve: `0x${string}` | undefined;
+    let last: number | null = null;
+    const beat = async () => {
+      try {
+        curve ??= (await scanToken(matches.address)).genius?.curve;
+        if (curve) {
+          const next = await readLive(curve);
+          if (stopped) return;
+          setLive(next);
+          if (last !== null && next.progress !== last) {
+            scene.current?.react(next.progress > last ? "buy" : "sell");
+            if (next.progress > last) scene.current?.boost(0.8);
+          }
+          last = next.progress;
+        }
+      } catch {
+        /* a missed beat: try again shortly */
+      }
+      if (!stopped) timer = window.setTimeout(beat, 10_000);
+    };
+    void beat();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [matches?.address]);
+
+  useEffect(() => {
+    scene.current?.setMood({ progress: matches ? (live?.progress ?? 0) : 0, live: !!matches });
+  }, [matches, live]);
+
+  // A launch signed before a reload is still waiting for its answer
+  useEffect(() => {
+    if (pendingLaunch.get()) setPanel(true);
+  }, []);
+
+  const adopt = (r: LaunchRecord, keepArt: boolean) => {
+    aliveToken.set(r);
+    setRecord(r);
+    setFlying(0);
+    setOwn((o) => ({ ...o, name: r.name, ticker: r.ticker, icon: keepArt ? o.icon : undefined }));
+  };
 
   useEffect(() => storeIcon(own.icon), [own.icon]);
   useEffect(() => setReady(true), []);
@@ -311,7 +387,62 @@ export default function App() {
         ))}
       </nav>
 
-      {portal && <Portal name={own.name} ticker={own.ticker} onClose={() => setPortal(false)} />}
+      {/* What the living token is saying */}
+      <div
+        ref={bubble}
+        role="status"
+        className="pointer-events-none fixed top-0 left-0 z-[15] w-max max-w-[13rem] rounded-2xl bg-cream px-3.5 py-2 text-center text-sm font-bold text-ink opacity-0 shadow-xl transition-opacity duration-300"
+      />
+      <button
+        type="button"
+        aria-pressed={voice}
+        onClick={() => {
+          if (voice) window.speechSynthesis?.cancel();
+          setVoice(!voice);
+        }}
+        className="fixed bottom-4 left-4 z-30 rounded-full bg-ink/90 px-3 py-2 text-xs font-bold text-white"
+      >
+        Voice {voice ? "on" : "off"}
+      </button>
+
+      {portal && (
+        <Portal
+          name={own.name}
+          ticker={own.ticker}
+          onClose={() => setPortal(false)}
+          onAdopt={(token) => {
+            adopt({ address: token.address, name: token.name.trim(), ticker: cleanTicker(token.symbol) || "TOKEN" }, false);
+            setPortal(false);
+          }}
+        />
+      )}
+      {panel && (
+        <LaunchPanel
+          value={own}
+          onClose={() => setPanel(false)}
+          onTestFlight={() => {
+            setPanel(false);
+            void ride();
+          }}
+          onLaunched={async (r) => {
+            setPanel(false);
+            adopt(r, r.ticker === own.ticker);
+            scene.current?.react("born");
+            await wait(2500);
+            void ride();
+          }}
+        />
+      )}
+      {passport && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/60 p-3 lg:hidden" onClick={() => setPassport(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="max-h-full overflow-y-auto">
+            <Profile token={active} record={matches} live={live} />
+            <button type="button" onClick={() => setPassport(false)} className="btn btn-plain mt-2 w-full">
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       <main ref={content} className="pointer-events-none relative z-20 overflow-x-clip">
         <section data-chapter className="chapter lg:justify-center lg:pb-28">
@@ -346,7 +477,7 @@ export default function App() {
             onReplay={() => scene.current?.replay()}
             onLaunch={() => {
               setFlying(0);
-              ride();
+              setPanel(true);
             }}
           />
         </section>
@@ -396,7 +527,7 @@ export default function App() {
         </section>
 
         <section data-chapter className="flex min-h-[190svh] flex-col justify-end text-white">
-          <div className="flex h-svh flex-col justify-start px-5 pt-24 sm:px-8 lg:px-[6vw] lg:pt-[17vh]">
+          <div className="relative flex h-svh flex-col justify-start px-5 pt-24 sm:px-8 lg:px-[6vw] lg:pt-[17vh]">
             <h2 className="max-w-[9ch] font-display text-[clamp(3.2rem,7.6vw,7.5rem)] leading-[0.88] [overflow-wrap:anywhere]">
               <Words text={`$${ticker} has landed`} />
             </h2>
@@ -409,6 +540,9 @@ export default function App() {
               </button>
               <button type="button" onClick={ride} className="btn btn-plain">
                 Fly again
+              </button>
+              <button type="button" onClick={() => setPassport(true)} className="btn btn-plain lg:hidden">
+                Token profile
               </button>
               {!noGl && (
                 <button type="button" onClick={postcard} className="btn btn-plain">
@@ -428,8 +562,9 @@ export default function App() {
               </label>
             )}
             <p data-fx="rise" className="mt-5 max-w-sm text-sm leading-relaxed">
-              Crypto Junkie is a concept demo. Nothing is sold here and none of it is financial advice.
+              Launching creates a real token on Genius.fun. Crypto Junkie is not an official Genius.fun page, and none of this is financial advice.
             </p>
+            <Profile token={active} record={matches} live={live} className="mt-8 hidden self-end lg:absolute lg:top-28 lg:right-40 lg:mt-0 lg:block" />
           </div>
         </section>
       </main>
