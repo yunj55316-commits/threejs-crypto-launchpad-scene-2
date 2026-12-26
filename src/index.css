@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@fontsource/bagel-fat-one/latin-400.css";
+@import "@fontsource-variable/instrument-sans/wght.css";
+
+@theme {
+  --color-ink: #141848;
+  --color-cream: #fff6e6;
+  --color-sun: #ffc42b;
+  --font-display: "Bagel Fat One", system-ui, sans-serif;
+  --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background: #0b0e30;
+    color-scheme: light;
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  button {
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--color-ink);
+    color: var(--color-cream);
+  }
+}
+
+@layer components {
+  .sky {
+    --sky-a: #7cc6f2;
+    --sky-b: #ffe9cc;
+    --fg: #141848;
+  }
+  .sky-fill {
+    background: linear-gradient(var(--sky-a), var(--sky-b));
+  }
+  .chapter {
+    @apply flex min-h-svh flex-col items-start justify-end px-5 pt-24 pb-10 sm:px-8 lg:px-[6vw];
+  }
+  .btn {
+    @apply pointer-events-auto inline-block rounded-full px-7 py-4 text-lg leading-none font-bold whitespace-nowrap;
+    transition:
+      transform 0.18s ease-out,
+      background-color 0.18s;
+  }
+  .btn:hover {
+    transform: translateY(-2px);
+  }
+  .btn:active {
+    transform: translateY(1px) scale(0.98);
+  }
+  .btn:focus-visible {
+    outline: 3px solid var(--fg);
+    outline-offset: 3px;
+  }
+  .btn-primary {
+    background: var(--color-sun);
+    color: var(--color-ink);
+  }
+  .btn-primary:hover {
+    background: #ffd35c;
+  }
+  .btn-plain {
+    background: var(--color-cream);
+    color: var(--color-ink);
+  }
+  .btn-plain:hover {
+    background: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}

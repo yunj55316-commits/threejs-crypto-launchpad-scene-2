@@ -1,0 +1,233 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { Launch } from "../lib/launch";
+import { clamp, track } from "../lib/track";
+import { createRocket } from "./rocket";
+import { createWorld, MOON_R, MOON_TOP, MOON_Y, PLANET_R, PLANET_Y } from "./world";
+
+/*
+ * Chapters: 0 hero, 1 build, 2 ignition, 3 clouds, 4 climb, 5 lock, 6 manifest, 7 moon.
+ * Every value below is a keyframe track over that chapter number.
+ */
+const T = {
+  y: track([[0, 0], [1.5, 0], [2, 3.6], [3, 28], [4, 55], [5, 82], [6, 108], [6.35, 122], [6.65, 146], [6.84, 160], [7, MOON_TOP]]),
+  x: track([[0, 0], [6, 0], [6.35, 19], [6.6, 21], [6.84, 2], [6.92, 0], [7, 0]]),
+  tilt: track([[0, 0], [2.2, 0], [3, -0.16], [4, 0.2], [5, -0.24], [6, 0.12], [6.25, -0.6], [6.6, 0.35], [6.84, 0.25], [6.94, 0], [7, 0]]),
+  spin: track([[0, 0], [3, 0], [4, -Math.PI], [5, -Math.PI], [6, -2 * Math.PI], [7, -2 * Math.PI]]),
+  thrust: track([[0, 0], [1.68, 0], [1.85, 1], [2.6, 1.15], [6.7, 1], [6.95, 0.55], [7, 0]]),
+  smoke: track([[0, 0.1], [1.5, 0.12], [1.85, 1], [3, 0.9], [3.7, 0.4], [4, 0], [6.85, 0], [6.94, 0.6], [7, 0]]),
+  theta: track([[0, 0.42], [1, -0.3], [2, 0.06], [3, 0.62], [4, -0.5], [5, 0.45], [6, -0.4], [7, 0.3]]),
+  phi: track([[0, 1.47], [1, 1.5], [2, 1.56], [3, 1.02], [4, 1.62], [5, 1.08], [6, 1.36], [6.6, 1.5], [7, 1.42]]),
+  r: track([[0, 17], [1, 13], [2, 17], [3, 16], [4, 13], [5, 16], [6, 18], [6.6, 34], [7, 17.5]]),
+  aim: track([[0, 3.5], [1, 2.6], [2, 2.2], [3, 1.8], [6, 2.4], [7, 3.7]]),
+  shift: track([[0, 0.23], [1, -0.2], [2, 0], [3, 0.2], [4, -0.2], [5, 0.2], [6, -0.23], [6.6, 0], [7, 0.12]]),
+  // On narrow screens the rocket sits above the copy, except on the moon.
+  phoneZoom: track([[0, 1.5], [1, 2.35], [2, 1.5], [3, 1.5], [4, 1.95], [5, 1.6], [6, 1.65], [6.6, 1.42], [7, 1.5]]),
+  lift: track([[0, -0.2], [1, -0.27], [2, 0], [3, -0.2], [5, -0.2], [6, -0.27], [6.6, 0], [7, 0.17]]),
+};
+
+export type SceneHandle = { setLaunch: (l: Launch) => void; dispose: () => void };
+
+export function createScene(
+  canvas: HTMLCanvasElement,
+  opts: { chapter: () => number; onFrame: (c: number) => void; calm: boolean },
+): SceneHandle {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromScene(new RoomEnvironment(), 0.06);
+  scene.environment = env.texture;
+  scene.environmentIntensity = 0.5;
+
+  // Soft key, cool sky fill, warm bounce
+  scene.add(new THREE.HemisphereLight("#dcecff", "#ffd9b0", 1.1));
+  const sun = new THREE.DirectionalLight("#fff0d6", 2.3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 7;
+  sun.shadow.normalBias = 0.05;
+  sun.shadow.bias = -0.0004;
+  const sc = sun.shadow.camera;
+  sc.left = sc.bottom = -13;
+  sc.right = sc.top = 13;
+  sc.near = 1;
+  sc.far = 60;
+  scene.add(sun, sun.target);
+
+  const world = createWorld(scene);
+  const rocket = createRocket();
+  scene.add(rocket.group);
+
+  /* Exhaust: clay puffs that fall from the nozzle and roll out along the ground. */
+  const PUFFS = 110;
+  const smokeMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1, emissive: "#ffe2c4", emissiveIntensity: 0.22 });
+  const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), smokeMat, PUFFS);
+  smoke.frustumCulled = false;
+  scene.add(smoke);
+  const m4 = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const scl = new THREE.Vector3();
+  const noRot = new THREE.Quaternion();
+
+  function updateSmoke(time: number, c: number, amount: number) {
+    smoke.visible = amount > 0.01;
+    if (!smoke.visible) return;
+    const g = rocket.group.position;
+    const floor = c > 6.5 ? MOON_TOP : 0;
+    for (let i = 0; i < PUFFS; i++) {
+      const phase = (time * 0.3 + i * 0.6180339) % 1;
+      const ang = ((i * 0.7548777 + (i % 7) * 0.31) % 1) * Math.PI * 2;
+      const fall = 0.4 + phase * (2 + amount * 11);
+      const over = Math.max(0, fall - (g.y - floor) - 0.1);
+      const spread = 0.12 + phase * 0.9 + over * 0.62;
+      const size = Math.sin(Math.min(1, phase * 1.08) * Math.PI) * (0.25 + (i % 5) * 0.11) * (0.35 + amount * 1.35);
+      pos.set(
+        g.x + Math.cos(ang) * spread,
+        Math.max(g.y - fall, floor + size * 0.45) + over * 0.09,
+        g.z + Math.sin(ang) * spread,
+      );
+      smoke.setMatrixAt(i, m4.compose(pos, noRot, scl.setScalar(Math.max(0.0001, size))));
+    }
+    smoke.instanceMatrix.needsUpdate = true;
+  }
+
+  /*
+   * Orbit controls drive a stand-in camera. Its angles are added on top of the
+   * scroll-driven camera, so dragging and scrolling never fight each other.
+   */
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 420);
+  const stand = new THREE.PerspectiveCamera();
+  stand.position.set(0, 0, 5);
+  const controls = new OrbitControls(stand, canvas);
+  controls.enableZoom = false;
+  controls.enablePan = false;
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.rotateSpeed = 0.7;
+  controls.minPolarAngle = Math.PI / 2 - 0.75;
+  controls.maxPolarAngle = Math.PI / 2 + 0.35;
+  canvas.style.touchAction = "pan-y";
+  let dragging = false;
+  controls.addEventListener("start", () => (dragging = true));
+  controls.addEventListener("end", () => (dragging = false));
+
+  let W = 1;
+  let H = 1;
+  const resize = () => {
+    W = canvas.clientWidth || 1;
+    H = canvas.clientHeight || 1;
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H;
+    camera.updateProjectionMatrix();
+  };
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  resize();
+
+  const target = new THREE.Vector3();
+  const off = new THREE.Vector3();
+  const sph = new THREE.Spherical();
+  const centre = new THREE.Vector3();
+  const keepOut = (y: number, r: number) => {
+    centre.set(0, y, 0);
+    const d = camera.position.distanceTo(centre);
+    if (d < r) camera.position.sub(centre).setLength(r).add(centre);
+  };
+
+  const clock = { last: performance.now(), t: 0 };
+  let c = opts.chapter();
+
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const raw = Math.min(0.25, (now - clock.last) / 1000);
+    const dt = Math.min(0.05, raw);
+    clock.last = now;
+    clock.t += opts.calm ? dt * 0.25 : dt;
+    const t = clock.t;
+
+    const goal = opts.chapter();
+    const step = (goal - c) * (opts.calm ? 1 : 1 - Math.exp(-raw * 6));
+    c += step;
+
+    // Scrolling eases a dragged view back to the directed shot
+    if (!dragging && Math.abs(step) > 0.0008) {
+      sph.setFromVector3(stand.position);
+      const k = 1 - Math.exp(-dt * 2.4);
+      sph.theta -= sph.theta * k;
+      sph.phi += (Math.PI / 2 - sph.phi) * k;
+      stand.position.setFromSpherical(sph);
+    }
+    controls.update();
+
+    const flying = clamp((c - 2) * 2) * clamp((6.9 - c) * 6);
+    const thrust = T.thrust(c);
+    const shake = opts.calm ? 0 : clamp(1 - Math.abs(c - 1.95) * 2.4) * 0.035;
+    const g = rocket.group;
+    g.position.set(
+      T.x(c) + Math.sin(t * 0.9) * 0.12 * flying + Math.sin(t * 61) * shake,
+      T.y(c) + Math.sin(t * 1.3) * 0.16 * flying,
+      Math.cos(t * 53) * shake,
+    );
+    g.rotation.set(Math.sin(t * 0.7) * 0.03 * flying, T.spin(c), T.tilt(c) + Math.sin(t * 0.8) * 0.025 * flying, "ZXY");
+    rocket.update(t, dt, thrust);
+    world.update(t, c, g.position);
+    updateSmoke(t, c, T.smoke(c));
+
+    const narrow = W < 900;
+    target.set(T.x(c), T.y(c) + T.aim(c), 0);
+    const zoom = narrow ? (W / H < 0.75 ? T.phoneZoom(c) : 1.2) : 1;
+    sph.set(
+      T.r(c) * zoom,
+      clamp(T.phi(c) + controls.getPolarAngle() - Math.PI / 2, 0.15, 1.9),
+      T.theta(c) + controls.getAzimuthalAngle() + Math.sin(t * 0.22) * 0.05,
+    );
+    camera.position.copy(target).add(off.setFromSpherical(sph));
+    keepOut(PLANET_Y, PLANET_R + 1.1);
+    if (c > 5) keepOut(MOON_Y, MOON_R + 1.4);
+    camera.lookAt(target);
+    camera.setViewOffset(W, H, narrow ? 0 : -T.shift(c) * W, narrow ? -T.lift(c) * H : 0, W, H);
+
+    sun.target.position.copy(target);
+    sun.position.copy(target).add(off.set(11, 19, 13));
+
+    opts.onFrame(c);
+    renderer.render(scene, camera);
+  });
+
+  let current: Launch | null = null;
+  const repaint = () => {
+    if (!current) return;
+    rocket.paint(current);
+    world.paint(current);
+  };
+  document.fonts.load('100px "Bagel Fat One"').then(repaint, () => {});
+
+  return {
+    setLaunch(l) {
+      current = l;
+      repaint();
+    },
+    dispose() {
+      renderer.setAnimationLoop(null);
+      ro.disconnect();
+      controls.dispose();
+      scene.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+          o.geometry.dispose();
+          (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: THREE.Material) => m.dispose());
+        }
+      });
+      rocket.dispose();
+      env.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+    },
+  };
+}
