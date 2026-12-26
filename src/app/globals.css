@@ -1,7 +1,4 @@
 @import "tailwindcss";
-@import "lenis/dist/lenis.css";
-@import "@fontsource/rubik-wet-paint/latin-400.css";
-@import "@fontsource-variable/instrument-sans/wght.css";
 
 @theme {
   --color-ink: #10191d;

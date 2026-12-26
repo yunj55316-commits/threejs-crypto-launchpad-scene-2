@@ -9,7 +9,7 @@ export const loadImage = (src: string) =>
     img.src = src;
   });
 
-/** Turns any picture into a small square PNG. It never leaves the browser. */
+/** Turns any picture into a small square PNG. The form pins this copy to IPFS for the token logo. */
 export async function readIcon(file: File): Promise<string> {
   if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) throw new Error("Use a PNG, JPG, WebP, GIF or SVG image.");
   if (file.size > 8 * 1024 * 1024) throw new Error("That image is over 8 MB. Pick a smaller one.");

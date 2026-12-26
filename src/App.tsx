@@ -357,6 +357,25 @@ export default function App() {
               go(0);
             }}
           />
+          <button
+            type="button"
+            aria-pressed={voice}
+            onClick={() => {
+              if (voice) hush();
+              else speak("Hi! It's me. Good to have you here.", true);
+              try {
+                localStorage.setItem("cj-voice", voice ? "off" : "on");
+              } catch {
+                /* storage blocked */
+              }
+              setVoice(!voice);
+            }}
+            title={voice ? "Voice on" : "Voice off"}
+            aria-label="Mascot voice"
+            className="pointer-events-auto rounded-full bg-ink/90 px-3 py-2 text-xs leading-5 font-bold text-white hover:bg-ink sm:py-2.5 sm:text-sm"
+          >
+            <span aria-hidden>{voice ? "🔊" : "🔇"}</span>
+          </button>
           <p className="hidden rounded-full bg-cream px-4 py-2.5 text-base leading-5 font-semibold text-ink tabular-nums sm:block">
             <span className="sr-only">Altitude </span>
             <span ref={altitude}>0 km</span>
@@ -392,23 +411,6 @@ export default function App() {
         role="status"
         className="pointer-events-none fixed top-0 left-0 z-[15] w-max max-w-[13rem] rounded-2xl bg-cream px-3.5 py-2 text-center text-sm font-bold text-ink opacity-0 shadow-xl transition-opacity duration-300"
       />
-      <button
-        type="button"
-        aria-pressed={voice}
-        onClick={() => {
-          if (voice) hush();
-          else speak("Hi! It's me. Good to have you here.", true);
-          try {
-            localStorage.setItem("cj-voice", voice ? "off" : "on");
-          } catch {
-            /* storage blocked */
-          }
-          setVoice(!voice);
-        }}
-        className="fixed bottom-4 left-4 z-30 rounded-full bg-ink/90 px-3 py-2 text-xs font-bold text-white"
-      >
-        <span aria-hidden>{voice ? "🔊" : "🔇"} </span>Voice {voice ? "on" : "off"}
-      </button>
       {passport && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/60 p-3 lg:hidden" onClick={() => setPassport(false)}>
           <div onClick={(e) => e.stopPropagation()} className="max-h-full overflow-y-auto">
@@ -421,7 +423,7 @@ export default function App() {
       )}
 
       <main ref={content} className="pointer-events-none relative z-20 overflow-x-clip">
-        <section data-chapter className="chapter pt-[36svh] lg:items-end lg:justify-center lg:pt-20 lg:pb-4 lg:pr-44">
+        <section data-chapter className="chapter !pt-20 !pb-3 lg:items-end lg:justify-center lg:!pb-4 lg:pr-44">
           <Builder
             value={own}
             record={record && record.name === own.name.trim() && record.ticker === own.ticker ? record : null}
@@ -430,7 +432,6 @@ export default function App() {
               setFlying(0);
               setCopied("idle");
             }}
-            onReplay={() => scene.current?.replay()}
             onTestFlight={() => void ride()}
             onLaunched={async (r) => {
               adopt(r, r.ticker === own.ticker);
@@ -512,7 +513,7 @@ export default function App() {
               <Words text={`$${ticker} has landed`} />
             </h2>
             <p data-fx="left" className="mt-5 max-w-md text-lg leading-relaxed">
-              Your link carries the name, symbol, paint and boosters. Your icon stays on this device, so it is not in the link.
+              Your link carries the name, symbol, paint and boosters. Your image is pinned to IPFS but is not part of the link.
             </p>
             <div data-fx="rise" className="pointer-events-auto mt-6 flex flex-wrap gap-3 self-start">
               <button type="button" onClick={copy} className="btn btn-primary">

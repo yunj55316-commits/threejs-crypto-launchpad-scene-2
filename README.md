@@ -4,9 +4,33 @@
 
 ## Launching from the front page
 
-The first screen is the **Create your token** form: name, symbol, image upload, paint and boosters, then **Connect → Sign → Launch** in the same card. The site opens no launch popups. Choosing and approving a wallet still happens in the wallet's own window.
+The first screen is a compact **Create your token** card: upload image, name, symbol, paint and boosters, then **Connect → Sign → Launch**. The site opens no launch popups. Choosing and approving a wallet still happens in the wallet's own window.
 
-An uploaded image stays in the browser and drives the 3D mascot. The on-chain logo is the **Public logo link** field, which needs an https link.
+An uploaded image drives the 3D mascot and is pinned to **public IPFS** through Pinata. Its link is written on-chain as the token logo, so there is nothing to paste.
+
+## Setup
+
+This is a Next.js app. It needs a server, because the Pinata key must stay private.
+
+```bash
+npm install
+cp .env.example .env   # add your PINATA_JWT
+npm run dev
+```
+
+| Variable | Needed | What it does |
+| --- | --- | --- |
+| `PINATA_JWT` | for logo uploads | Pinata API key with file upload (write) access |
+| `PINATA_GATEWAY` | no | Your own gateway domain (recommended, the shared one is rate limited) |
+| `DATABASE_URL` | no | Postgres for the pin cache and rate limit |
+
+With Postgres, create the tables once:
+
+```bash
+npx drizzle-kit push --dialect=postgresql --schema=./src/db/schema.ts --url="$DATABASE_URL"
+```
+
+Uploads are limited to 12 per visitor per hour and 300 per day in total. Without a database those counts reset on restart and are not shared between instances.
 
 After a launch the card shows the contract address with **Trade** and **BscScan** links. Set your Telegram group in `src/config.ts` (`TELEGRAM_URL`) to prefill the launch option.
 
@@ -16,7 +40,7 @@ The mascot speaks with the most natural English voice your device offers (browse
 
 - **2D to 3D badge**: the logo is traced once as vector paths (`src/brand/logo.ts`) and used for both the flat SVG and the extruded 3D model.
 - **Live mascot**: blinks, winks, bobs and follows your pointer.
-- **Icon upload**: your image becomes a 3D icon and replaces the house logo and mascot. It is stored in your browser only and is not part of share links.
+- **Icon upload**: your image becomes a 3D icon and replaces the house logo and mascot. It is pinned to public IPFS and is not part of share links.
 - **Flight**: your colors and icon are painted on the rocket.
 - **Scroll**: inertial wheel scrolling (Lenis), a progress bar, station navigation and an ignition throttle. Reduced motion turns the movement off.
 - **Bonding curve toy**: pretend buys and sells move the price and fire the engine.
@@ -28,12 +52,6 @@ The mascot speaks with the most natural English voice your device offers (browse
 ## Real launches
 
 **Connect → Sign → Launch token.** The signature is free. Launching simulates the transaction, then the wallet confirms it. It goes to the factory contract at `0x52609D5dc0f34B4D077dc6F568B17BEb0878AB67` (Genius.fun's Configurable factory, `src/launch/factory.ts`), which charges 0.002 BNB plus gas and a 0.5% trade fee. This app takes no fee and holds no keys.
-
-```bash
-npm install
-npm run dev
-npm run build
-```
 
 ## Wallet
 

@@ -12,7 +12,7 @@ createAppKit({
   projectId,
   metadata: {
     name: "Crypto Junkie",
-    description: "A 3D launchpad with a BNB Chain token scanner",
+    description: "Launch a meme coin that talks, on BNB Chain",
     url: window.location.origin,
     icons: [],
   },
