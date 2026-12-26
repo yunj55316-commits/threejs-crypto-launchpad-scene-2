@@ -1,6 +1,7 @@
 import { Logo } from "../brand/Logo";
 import type { Launch } from "../lib/launch";
 import { ECONOMICS, moodOf, type LaunchRecord, type Live } from "../launch/factory";
+import { useNetwork } from "../useNetwork";
 
 const num = (n: number, digits = 0) => n.toLocaleString("en-US", { maximumFractionDigits: digits });
 const link = "font-semibold underline underline-offset-4";
@@ -18,7 +19,9 @@ export function Profile({
   className?: string;
 }) {
   const supply = live?.supply ?? ECONOMICS.supply;
-  const pool = (ECONOMICS.inPool / ECONOMICS.supply) * 100;
+  const net = useNetwork();
+  // Share of supply that seeds the DEX pool at graduation
+  const pool = net.id === "bnb" ? (ECONOMICS.inPool / ECONOMICS.supply) * 100 : 21.1;
   return (
     <section aria-label="Token profile" className={`pointer-events-auto w-80 max-w-full rounded-3xl bg-ink/90 p-4 text-sm text-white shadow-2xl ${className}`}>
       <div className="flex items-center gap-3">
@@ -30,7 +33,7 @@ export function Profile({
       </div>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 [&_dd]:text-right [&_dd]:font-semibold [&_dt]:text-white/65">
         <dt>Status</dt>
-        <dd>{record ? (live?.graduated ? "On PancakeSwap" : "Live on BNB Chain") : "Not launched yet"}</dd>
+        <dd>{record ? (live?.graduated ? `On ${net.dex}` : `Live on ${net.name}`) : "Not launched yet"}</dd>
         <dt>Mood</dt>
         <dd>{record ? moodOf(live) : "Dreaming"}</dd>
         <dt>Total supply</dt>
@@ -59,11 +62,11 @@ export function Profile({
           )}
           <p className="mt-2 text-xs break-all text-white/65">{record.address}</p>
           <p className="mt-2 flex gap-4">
-            <a className={link} href={`https://genius.fun/token/${record.address}`} target="_blank" rel="noreferrer">
+            <a className={link} href={net.tradeUrl(record.address)} target="_blank" rel="noreferrer">
               Trade
             </a>
-            <a className={link} href={`https://bscscan.com/token/${record.address}`} target="_blank" rel="noreferrer">
-              BscScan
+            <a className={link} href={net.tokenUrl(record.address)} target="_blank" rel="noreferrer">
+              {net.explorer}
             </a>
           </p>
         </>

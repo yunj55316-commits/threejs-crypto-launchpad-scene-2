@@ -38,7 +38,16 @@ export type LaunchOptions = {
   telegram: string;
 };
 
-export type LaunchRecord = { address: Address; name: string; ticker: string; hash?: Hash };
+export type LaunchRecord = {
+  /** Token contract on BNB Chain, or the mint on Solana. */
+  address: string;
+  name: string;
+  ticker: string;
+  hash?: string;
+  network?: "bnb" | "solana";
+  /** Solana only: the Meteora DBC pool. */
+  pool?: string;
+};
 
 function params(account: Address, name: string, symbol: string, o: LaunchOptions) {
   return {
@@ -158,6 +167,7 @@ const stored = <T>(key: string) => ({
 /** A signed but unconfirmed launch survives a reload, so nobody pays twice by accident. */
 export const pendingLaunch = stored<{ hash: Hash; name: string; ticker: string }>("cj-pending-launch");
 export const aliveToken = stored<LaunchRecord>("cj-alive-token");
+export const solanaToken = stored<LaunchRecord>("cj-alive-token-solana");
 
 /* ---------- Live data: what keeps a token "alive" ---------- */
 
