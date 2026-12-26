@@ -200,7 +200,7 @@ export function Builder({
       <button type="submit" className="btn btn-primary mt-4 w-full text-xl">
         Launch {value.ticker ? `$${value.ticker}` : "it"}
       </button>
-      <p className="mt-3 text-center text-sm">Simulated flight. No wallet, no real tokens.</p>
+      <p className="mt-3 text-center text-sm">Simulated flight. Nothing here is sent on-chain.</p>
     </form>
   );
 }

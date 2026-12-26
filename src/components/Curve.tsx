@@ -54,7 +54,7 @@ export function Curve({ ticker, fill, onTrade }: { ticker: string; fill: number;
           Sell
         </button>
       </div>
-      <p className="mt-2 text-center text-xs text-white/70">Pretend trades. No wallet, no money.</p>
+      <p className="mt-2 text-center text-xs text-white/70">Pretend trades. No money moves.</p>
     </div>
   );
 }

@@ -5,6 +5,8 @@ import { Logo } from "./brand/Logo";
 import { Builder } from "./components/Builder";
 import { Curve } from "./components/Curve";
 import { Manifest } from "./components/Manifest";
+import { Portal } from "./portal/Portal";
+import { WalletButton } from "./wallet/WalletButton";
 import { launchLink, readLaunch, SAMPLES, type Launch } from "./lib/launch";
 import { createScroll } from "./lib/scroll";
 import { clamp, smooth, track } from "./lib/track";
@@ -74,6 +76,7 @@ export default function App() {
   const [noGl, setNoGl] = useState(false);
   const [fill, setFill] = useState(0.22);
   const [ready, setReady] = useState(false);
+  const [portal, setPortal] = useState(false);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const content = useRef<HTMLElement>(null);
@@ -265,15 +268,25 @@ export default function App() {
         <button
           type="button"
           onClick={() => go(0)}
-          className="pointer-events-auto flex items-center gap-2 rounded-full bg-ink/90 py-1.5 pr-5 pl-2 font-display text-xl leading-none text-sun transition-colors hover:bg-ink focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[var(--fg)]"
+          className="pointer-events-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-ink/90 py-1.5 pr-3 pl-1.5 font-display text-base sm:pr-5 sm:pl-2 sm:text-xl leading-none text-sun transition-colors hover:bg-ink focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[var(--fg)]"
         >
-          <Logo className="size-9" title="" />
+          <Logo className="size-7 sm:size-9" title="" />
           Crypto Junkie
         </button>
-        <p className="rounded-full bg-cream px-4 py-2.5 text-base leading-5 font-semibold text-ink tabular-nums">
-          <span className="sr-only">Altitude </span>
-          <span ref={altitude}>0 km</span>
-        </p>
+        <div className="flex items-center justify-end gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setPortal(true)}
+            className="pointer-events-auto rounded-full bg-sun px-3 py-2 text-xs sm:px-4 sm:py-2.5 sm:text-sm leading-5 font-bold text-ink"
+          >
+            Portal
+          </button>
+          <WalletButton compact className="pointer-events-auto whitespace-nowrap rounded-full bg-ink/90 px-3 py-2 text-xs sm:px-4 sm:py-2.5 sm:text-sm leading-5 font-bold text-white hover:bg-ink" />
+          <p className="hidden rounded-full bg-cream px-4 py-2.5 text-base leading-5 font-semibold text-ink tabular-nums sm:block">
+            <span className="sr-only">Altitude </span>
+            <span ref={altitude}>0 km</span>
+          </p>
+        </div>
       </header>
 
       {/* Flight path */}
@@ -297,6 +310,8 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      {portal && <Portal name={own.name} ticker={own.ticker} onClose={() => setPortal(false)} />}
 
       <main ref={content} className="pointer-events-none relative z-20 overflow-x-clip">
         <section data-chapter className="chapter lg:justify-center lg:pb-28">

@@ -17,4 +17,10 @@ npm run dev
 npm run build
 ```
 
-Concept demo only: no wallet, no real tokens, nothing for sale.
+## Wallet and portal
+
+- **Wallet connect** uses Reown AppKit on BNB Chain (`src/wallet/appkit.ts`). Add your site's domain to the project allowlist at https://dashboard.reown.com.
+- **Genius.fun portal** (header button) reads a token on-chain, checks it against the Genius factories and warns about names that imitate well-known coins (`src/portal/`). Flagged tokens get no trading link.
+- **Warning:** `0x22eba2227e9a96b3ae921b6d0c04edd453c17589` is flagged. Its symbol only looks like "USDC" (it uses letters from other alphabets) and its logo copies USDC's. It is not USDC.
+
+The flight and bonding curve are a toy: the app itself sends no transactions. This is not an official Genius.fun page.
