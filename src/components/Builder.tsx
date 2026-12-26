@@ -127,7 +127,7 @@ export function Builder({
           className={`flex flex-1 cursor-pointer flex-col justify-center rounded-2xl border-2 border-dashed px-4 py-2 transition-colors has-focus-visible:outline-3 has-focus-visible:outline-[#1f8f78] ${over ? "border-ink bg-sun/40" : "border-ink/30 hover:border-ink"}`}
         >
           <span className="font-bold">{value.icon ? "Change icon" : "Upload icon"}</span>
-          <span className="text-sm">Tap or drop an image. It turns into 3D blocks.</span>
+          <span className="text-sm">Tap or drop an image. It becomes a 3D icon and your little guy.</span>
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
@@ -150,7 +150,7 @@ export function Builder({
         </button>
         {value.icon && (
           <button type="button" onClick={() => onChange({ ...value, icon: undefined })} className="underline underline-offset-4">
-            Use the Junkie T
+            Bring back the Junkie guy
           </button>
         )}
       </div>
@@ -200,7 +200,7 @@ export function Builder({
       <button type="submit" className="btn btn-primary mt-4 w-full text-xl">
         Launch {value.ticker ? `$${value.ticker}` : "it"}
       </button>
-      <p className="mt-3 text-center text-sm">Real launch on Genius.fun (0.002 BNB + gas). A free test flight is offered first.</p>
+      <p className="mt-3 text-center text-sm">Connect, sign, then launch (0.002 BNB + gas). A free test flight is offered too.</p>
     </form>
   );
 }

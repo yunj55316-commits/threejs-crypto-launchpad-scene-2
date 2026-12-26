@@ -1,7 +1,6 @@
 /*
- * Real launches on Genius.fun (BNB Chain), Configurable stack 5.2.
- * Addresses and ABI come from https://genius.fun/contracts/manifest.json and /docs/integrate.
- * The user's own wallet signs; this app never holds keys or funds and takes no fee.
+ * Real token launches on BNB Chain through the factory contract in ./chain.
+ * The user's own wallet signs; this app never holds keys or funds and takes no fee of its own.
  */
 import {
   BaseError,
@@ -19,20 +18,19 @@ import {
   type Hash,
 } from "viem";
 import { bsc } from "viem/chains";
-import { findWarnings } from "../portal/impersonation";
-import { client, erc20 } from "../portal/scan";
+import { client, erc20, FACTORY } from "./chain";
+import { findWarnings } from "./impersonation";
 import { factoryAbi } from "./abi";
 
-export const FACTORY: Address = "0x52609D5dc0f34B4D077dc6F568B17BEb0878AB67";
 const ZERO: Address = "0x0000000000000000000000000000000000000000";
 /** Refuse to sign if the factory ever asks for much more than the published 0.002 BNB. */
 const MAX_LAUNCH_FEE = parseEther("0.01");
 
-/** Genius launch economics for BNB-quoted tokens. */
+/** Launch economics for BNB-quoted tokens. */
 export const ECONOMICS = { supply: 1_000_000_000, onCurve: 714_285_714, inPool: 285_714_286, goal: 15, phantom: 6 };
 
 export type LaunchOptions = {
-  /** Creator fee on buys and sells, in basis points. Genius adds its own 0.5% on top. */
+  /** Creator fee on buys and sells, in basis points. The factory adds its own 0.5% on top. */
   feeBps: number;
   logo: string;
   description: string;
@@ -72,7 +70,7 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 export async function prepareLaunch(account: Address, name: string, symbol: string, o: LaunchOptions) {
   name = name.trim();
   if (!name || !symbol) throw new Error("Give your token a name and a symbol first.");
-  if (bytes(name) > 64) throw new Error("That name is too long for Genius.fun.");
+  if (bytes(name) > 64) throw new Error("That name is too long.");
   if (o.logo && (!/^https:\/\//.test(o.logo) || bytes(o.logo) > 512)) throw new Error("The logo must be an https:// link.");
   if (bytes(o.description) > 2048) throw new Error("The description is too long.");
 
@@ -84,7 +82,7 @@ export async function prepareLaunch(account: Address, name: string, symbol: stri
     client.readContract({ ...read, functionName: "launchFee" }),
     client.getBalance({ address: account }),
   ]);
-  if (!enabled) throw new Error("Genius.fun has launches switched off right now.");
+  if (!enabled) throw new Error("Launches are switched off right now.");
   if (fee > MAX_LAUNCH_FEE) throw new Error(`The launch fee is unexpectedly high (${formatEther(fee)} BNB). Not signing.`);
   if (balance <= fee) throw new Error(`You need more than ${formatEther(fee)} BNB plus gas. This wallet has ${formatEther(balance)} BNB.`);
 

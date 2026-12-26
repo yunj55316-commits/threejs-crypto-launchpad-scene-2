@@ -1,8 +1,9 @@
-import { useAppKit, useAppKitAccount, useAppKitProvider } from "@reown/appkit/react";
 import { useEffect, useRef, useState } from "react";
-import { getAddress, type EIP1193Provider, type Hash } from "viem";
+import { getAddress, type Hash } from "viem";
 import { Logo } from "../brand/Logo";
 import type { Launch } from "../lib/launch";
+import { useSession } from "../wallet/session";
+import { FACTORY } from "./chain";
 import {
   confirmLaunch,
   ECONOMICS,
@@ -12,8 +13,7 @@ import {
   readableError,
   sendLaunch,
   type LaunchRecord,
-  type Prepared,
-} from "./genius";
+} from "./factory";
 
 const FEES = [0, 50, 100, 200];
 const field =
@@ -30,15 +30,11 @@ export function LaunchPanel({
   onLaunched: (r: LaunchRecord) => void;
   onTestFlight: () => void;
 }) {
-  const { open } = useAppKit();
-  const { address, isConnected } = useAppKitAccount();
-  const { walletProvider } = useAppKitProvider<EIP1193Provider>("eip155");
+  const { address, connected, isSigned, signing, error: signError, walletProvider, connect, sign } = useSession();
   const [pending, setPending] = useState(pendingLaunch.get);
   const [feeBps, setFeeBps] = useState(100);
   const [logo, setLogo] = useState("");
   const [description, setDescription] = useState("");
-  const [prepared, setPrepared] = useState<Prepared | null>(null);
-  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState<"" | "check" | "sign" | "wait">("");
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDivElement>(null);
@@ -55,24 +51,6 @@ export function LaunchPanel({
       document.documentElement.style.overflow = previous;
     };
   }, []);
-
-  // A different account or changed options invalidate the reviewed transaction
-  useEffect(() => {
-    setPrepared(null);
-    setAgreed(false);
-  }, [address, feeBps, logo, description, value.name, value.ticker]);
-
-  const review = async () => {
-    if (!address) return;
-    setError("");
-    setBusy("check");
-    try {
-      setPrepared(await prepareLaunch(getAddress(address), value.name, value.ticker, { feeBps, logo: logo.trim(), description: description.trim() }));
-    } catch (e) {
-      setError(readableError(e));
-    }
-    setBusy("");
-  };
 
   const wait = async (job: { hash: Hash; name: string; ticker: string }) => {
     setBusy("wait");
@@ -93,12 +71,20 @@ export function LaunchPanel({
     }
   };
 
-  const pay = async () => {
-    if (!prepared || !walletProvider || locked.current) return;
+  // Simulates the exact transaction first, then asks the wallet to confirm it
+  const launch = async () => {
+    if (!address || !walletProvider || !isSigned || locked.current) return;
     locked.current = true;
     setError("");
-    setBusy("sign");
+    setBusy("check");
     try {
+      const prepared = await prepareLaunch(getAddress(address), value.name, value.ticker, {
+        feeBps,
+        logo: logo.trim(),
+        description: description.trim(),
+      });
+      if (!alive.current) return;
+      setBusy("sign");
       const hash = await sendLaunch(walletProvider, prepared);
       const job = { hash, name: prepared.call.args[0].name, ticker: prepared.call.args[0].symbol };
       pendingLaunch.set(job);
@@ -110,6 +96,8 @@ export function LaunchPanel({
     }
     locked.current = false;
   };
+
+  const step = !connected ? 0 : !isSigned ? 1 : 2;
 
   return (
     <div
@@ -131,7 +119,7 @@ export function LaunchPanel({
             <h2 id="launch-title" className="font-display text-3xl leading-none">
               Bring ${value.ticker} alive
             </h2>
-            <p className="mt-1 truncate text-sm font-semibold">{value.name} · launches on Genius.fun, BNB Chain</p>
+            <p className="mt-1 truncate text-sm font-semibold">{value.name} · launches on BNB Chain</p>
           </div>
           <button type="button" onClick={onClose} disabled={busy === "sign"} aria-label="Close" className="text-2xl leading-none disabled:opacity-30">
             ×
@@ -168,7 +156,7 @@ export function LaunchPanel({
         ) : (
           <>
             <fieldset className="mt-4" disabled={!!busy}>
-              <legend className="text-sm font-semibold">Your creator fee on each trade (Genius adds 0.5%)</legend>
+              <legend className="text-sm font-semibold">Your creator fee on each trade (the launch contract adds 0.5%)</legend>
               <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-2xl bg-ink/10 p-1">
                 {FEES.map((f) => (
                   <button
@@ -196,47 +184,47 @@ export function LaunchPanel({
               logo are permanent. An uploaded icon stays on this device; use a link to publish one.
             </p>
 
-            {prepared && (
-              <div className="mt-4 rounded-2xl bg-ink p-4 text-sm text-cream">
-                <p className="flex justify-between gap-3">
-                  <span>Launch fee paid to Genius.fun</span>
-                  <strong>{prepared.fee} BNB</strong>
-                </p>
-                <p className="flex justify-between gap-3">
-                  <span>Network gas, about</span>
-                  <strong>{prepared.gasCost} BNB</strong>
-                </p>
-                <p className="mt-2 break-all text-xs opacity-80">Token address: {prepared.token}</p>
-                <label className="mt-3 flex gap-2">
-                  <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-                  <span>This spends real BNB and cannot be undone.</span>
-                </label>
-              </div>
-            )}
+            <ol aria-label="Launch steps" className="mt-4 grid grid-cols-3 gap-2 text-center text-xs font-bold">
+              {["Connect", "Sign", "Launch token"].map((label, i) => (
+                <li
+                  key={label}
+                  aria-current={step === i ? "step" : undefined}
+                  className={`rounded-full px-2 py-2 ${step === i ? "bg-ink text-cream" : i < step ? "bg-sun" : "bg-ink/10"}`}
+                >
+                  {i < step ? "✓" : i + 1} {label}
+                </li>
+              ))}
+            </ol>
 
-            <div className="mt-4 grid gap-2">
-              {!isConnected ? (
-                <button type="button" className="btn btn-primary w-full" onClick={() => void open()}>
+            <div className="mt-3 grid gap-2">
+              {step === 0 ? (
+                <button type="button" className="btn btn-primary w-full" onClick={connect}>
                   Connect wallet
                 </button>
-              ) : !prepared ? (
-                <button type="button" className="btn btn-primary w-full" disabled={!!busy} onClick={() => void review()}>
-                  {busy === "check" ? "Simulating on BNB Chain…" : "Review launch"}
+              ) : step === 1 ? (
+                <button type="button" className="btn btn-primary w-full" disabled={signing || !walletProvider} onClick={() => void sign()}>
+                  {signing ? "Sign in your wallet…" : "Sign (free)"}
                 </button>
               ) : (
-                <button type="button" className="btn btn-primary w-full" disabled={!agreed || !!busy || !walletProvider} onClick={() => void pay()}>
-                  {busy === "sign" ? "Confirm in your wallet…" : `Pay ${prepared.fee} BNB and launch`}
+                <button type="button" className="btn btn-primary w-full" disabled={!!busy || !walletProvider} onClick={() => void launch()}>
+                  {busy === "check" ? "Checking…" : busy === "sign" ? "Confirm in your wallet…" : "Launch token"}
                 </button>
               )}
+              <p className="text-center text-xs">
+                Launching costs 0.002 BNB plus gas, spends real BNB and cannot be undone.{" "}
+                <a className="underline" href={`https://bscscan.com/address/${FACTORY}`} target="_blank" rel="noreferrer">
+                  View the contract
+                </a>
+              </p>
               <button type="button" disabled={!!busy} onClick={onTestFlight} className="text-sm font-semibold underline underline-offset-4">
                 Just do a free test flight
               </button>
             </div>
           </>
         )}
-        {error && (
+        {(error || signError) && (
           <p role="alert" className="mt-3 text-sm font-semibold text-[#b3230d]">
-            {error}
+            {error || signError}
           </p>
         )}
       </div>

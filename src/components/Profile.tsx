@@ -1,6 +1,6 @@
 import { Logo } from "../brand/Logo";
 import type { Launch } from "../lib/launch";
-import { ECONOMICS, moodOf, type LaunchRecord, type Live } from "../launch/genius";
+import { ECONOMICS, moodOf, type LaunchRecord, type Live } from "../launch/factory";
 
 const num = (n: number, digits = 0) => n.toLocaleString("en-US", { maximumFractionDigits: digits });
 const link = "font-semibold underline underline-offset-4";
@@ -30,7 +30,7 @@ export function Profile({
       </div>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 [&_dd]:text-right [&_dd]:font-semibold [&_dt]:text-white/65">
         <dt>Status</dt>
-        <dd>{record ? (live?.graduated ? "On PancakeSwap" : "Live on Genius.fun") : "Not launched yet"}</dd>
+        <dd>{record ? (live?.graduated ? "On PancakeSwap" : "Live on BNB Chain") : "Not launched yet"}</dd>
         <dt>Mood</dt>
         <dd>{record ? moodOf(live) : "Dreaming"}</dd>
         <dt>Total supply</dt>
@@ -59,16 +59,13 @@ export function Profile({
           )}
           <p className="mt-2 text-xs break-all text-white/65">{record.address}</p>
           <p className="mt-2 flex gap-4">
-            <a className={link} href={`https://genius.fun/token/${record.address}`} target="_blank" rel="noreferrer">
-              Genius.fun
-            </a>
             <a className={link} href={`https://bscscan.com/token/${record.address}`} target="_blank" rel="noreferrer">
               BscScan
             </a>
           </p>
         </>
       ) : (
-        <p className="mt-3 text-xs text-white/65">Standard Genius.fun supply. Launch to get a contract address and live data.</p>
+        <p className="mt-3 text-xs text-white/65">Standard supply. Launch to get a contract address and live data.</p>
       )}
     </section>
   );

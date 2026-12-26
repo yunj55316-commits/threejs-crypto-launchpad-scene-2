@@ -4,14 +4,13 @@ import { storeIcon } from "./brand/icon";
 import { Logo } from "./brand/Logo";
 import { Builder } from "./components/Builder";
 import { Profile } from "./components/Profile";
-import { aliveToken, pendingLaunch, readLive, type LaunchRecord, type Live } from "./launch/genius";
+import { aliveToken, pendingLaunch, readLive, type LaunchRecord, type Live } from "./launch/factory";
 import { LaunchPanel } from "./launch/LaunchPanel";
 import { Curve } from "./components/Curve";
 import { Manifest } from "./components/Manifest";
-import { Portal } from "./portal/Portal";
-import { scanToken } from "./portal/scan";
+import { findCurve } from "./launch/chain";
 import { WalletButton } from "./wallet/WalletButton";
-import { cleanTicker, launchLink, readLaunch, SAMPLES, type Launch } from "./lib/launch";
+import { launchLink, readLaunch, SAMPLES, type Launch } from "./lib/launch";
 import { createScroll } from "./lib/scroll";
 import { clamp, smooth, track } from "./lib/track";
 import { createScene, type SceneHandle } from "./scene/createScene";
@@ -80,7 +79,6 @@ export default function App() {
   const [noGl, setNoGl] = useState(false);
   const [fill, setFill] = useState(0.22);
   const [ready, setReady] = useState(false);
-  const [portal, setPortal] = useState(false);
   const [panel, setPanel] = useState(false);
   const [record, setRecord] = useState<LaunchRecord | null>(aliveToken.get);
   const [live, setLive] = useState<Live | null>(null);
@@ -196,7 +194,7 @@ export default function App() {
     let last: number | null = null;
     const beat = async () => {
       try {
-        curve ??= (await scanToken(matches.address)).genius?.curve;
+        curve ??= await findCurve(matches.address);
         if (curve) {
           const next = await readLive(curve);
           if (stopped) return;
@@ -350,14 +348,13 @@ export default function App() {
           Crypto Junkie
         </button>
         <div className="flex items-center justify-end gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => setPortal(true)}
-            className="pointer-events-auto rounded-full bg-sun px-3 py-2 text-xs sm:px-4 sm:py-2.5 sm:text-sm leading-5 font-bold text-ink"
-          >
-            Portal
-          </button>
-          <WalletButton compact className="pointer-events-auto whitespace-nowrap rounded-full bg-ink/90 px-3 py-2 text-xs sm:px-4 sm:py-2.5 sm:text-sm leading-5 font-bold text-white hover:bg-ink" />
+          <WalletButton
+            onLaunch={() => {
+              setFlying(0);
+              if (own.ticker) setPanel(true);
+              else go(1);
+            }}
+          />
           <p className="hidden rounded-full bg-cream px-4 py-2.5 text-base leading-5 font-semibold text-ink tabular-nums sm:block">
             <span className="sr-only">Altitude </span>
             <span ref={altitude}>0 km</span>
@@ -405,17 +402,6 @@ export default function App() {
         Voice {voice ? "on" : "off"}
       </button>
 
-      {portal && (
-        <Portal
-          name={own.name}
-          ticker={own.ticker}
-          onClose={() => setPortal(false)}
-          onAdopt={(token) => {
-            adopt({ address: token.address, name: token.name.trim(), ticker: cleanTicker(token.symbol) || "TOKEN" }, false);
-            setPortal(false);
-          }}
-        />
-      )}
       {panel && (
         <LaunchPanel
           value={own}
@@ -562,7 +548,7 @@ export default function App() {
               </label>
             )}
             <p data-fx="rise" className="mt-5 max-w-sm text-sm leading-relaxed">
-              Launching creates a real token on Genius.fun. Crypto Junkie is not an official Genius.fun page, and none of this is financial advice.
+              Launching creates a real token on BNB Chain and cannot be undone. None of this is financial advice.
             </p>
             <Profile token={active} record={matches} live={live} className="mt-8 hidden self-end lg:absolute lg:top-28 lg:right-40 lg:mt-0 lg:block" />
           </div>

@@ -19,10 +19,10 @@ export async function readIcon(file: File): Promise<string> {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = ICON_SIZE;
     const ctx = canvas.getContext("2d")!;
-    // Fill the square, cropping the longer side. SVGs can report no size.
+    // Fit the whole picture in the square, so no part of a logo is cut off. SVGs can report no size.
     const w = img.naturalWidth || ICON_SIZE;
     const h = img.naturalHeight || ICON_SIZE;
-    const s = Math.max(ICON_SIZE / w, ICON_SIZE / h);
+    const s = Math.min(ICON_SIZE / w, ICON_SIZE / h);
     ctx.drawImage(img, (ICON_SIZE - w * s) / 2, (ICON_SIZE - h * s) / 2, w * s, h * s);
     return canvas.toDataURL("image/png");
   } finally {

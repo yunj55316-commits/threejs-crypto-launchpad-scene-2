@@ -1,15 +1,14 @@
 import * as THREE from "three";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
-import { loadImage } from "../brand/icon";
-import { BRAND as C, CROWN_DOTS, DRIPS, EARS, EYES, ICON_SPOT, isHouseBrand, LINES, PATHS, RING } from "../brand/logo";
+import { BRAND as C, CROWN_DOTS, DRIPS, EARS, EYES, isHouseBrand, LINES, PATHS, RING } from "../brand/logo";
 import type { Launch } from "../lib/launch";
 import { clamp, smooth } from "../lib/track";
+import { createIcon3D } from "./icon3d";
 
 /* Artboard pixels to world units, y flipped. */
 const K = 1 / 260;
 const X = (x: number) => (x - 968) * K;
 const Y = (y: number) => (940 - y) * K;
-const GRID = 64;
 
 const parse = (d: string) => new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${d}"/></svg>`).paths[0];
 const toShapes = (d: string) =>
@@ -89,72 +88,10 @@ export function createBadge(calm: boolean) {
   ring.add(torus, moonlet);
   emblem.add(ring);
 
-  /* ---------- Uploaded icon, rebuilt as blocks ---------- */
-  const coin = new THREE.Group();
-  coin.position.set(X(ICON_SPOT.x), Y(ICON_SPOT.y), 0.14);
-  coin.visible = false;
-  depth.add(coin);
-  const R = ICON_SPOT.r * K;
-  const box = new THREE.BoxGeometry(1, 1, 1);
-  // +x, -x, +y, -y, +z (front), -z
-  const shade = [0.62, 0.5, 0.82, 0.42, 1, 0.4];
-  const tint: number[] = [];
-  shade.forEach((s) => {
-    for (let i = 0; i < 4; i++) tint.push(s, s, s);
-  });
-  box.setAttribute("color", new THREE.Float32BufferAttribute(tint, 3));
-  const blocks = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), GRID * GRID);
-  blocks.frustumCulled = false;
-  blocks.count = 0;
-  coin.add(blocks);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.055, 14, 96), skin(C.white)[0]);
-  coin.add(rim);
-  let cells: { x: number; y: number; d: number; h: number }[] = [];
-  let lastMorph = -1;
-
-  async function sample(src: string) {
-    const img = await loadImage(src);
-    const cv = document.createElement("canvas");
-    cv.width = cv.height = GRID;
-    const g = cv.getContext("2d", { willReadFrequently: true })!;
-    g.drawImage(img, 0, 0, GRID, GRID);
-    const px = g.getImageData(0, 0, GRID, GRID).data;
-    if (src !== current?.icon) return;
-    const colour = new THREE.Color();
-    cells = [];
-    for (let j = 0; j < GRID; j++)
-      for (let i = 0; i < GRID; i++) {
-        const u = ((i + 0.5) / GRID) * 2 - 1;
-        const v = 1 - ((j + 0.5) / GRID) * 2;
-        const d = Math.hypot(u, v);
-        const o = (j * GRID + i) * 4;
-        if (d > 1 || px[o + 3] < 90) continue;
-        colour.setRGB(px[o] / 255, px[o + 1] / 255, px[o + 2] / 255, THREE.SRGBColorSpace);
-        blocks.setColorAt(cells.length, colour);
-        const lum = (px[o] * 0.3 + px[o + 1] * 0.59 + px[o + 2] * 0.11) / 255;
-        cells.push({ x: u * R, y: v * R, d, h: 0.08 + Math.sqrt(1 - d * d) * 0.42 + lum * 0.16 });
-      }
-    blocks.count = cells.length;
-    if (blocks.instanceColor) blocks.instanceColor.needsUpdate = true;
-    lastMorph = -1;
-  }
-
-  const m4 = new THREE.Matrix4();
-  const at = new THREE.Vector3();
-  const size = new THREE.Vector3();
-  const noRot = new THREE.Quaternion();
-  function raise(m: number) {
-    if (Math.abs(m - lastMorph) < 0.002) return;
-    lastMorph = m;
-    const s = (R * 2) / GRID;
-    cells.forEach((c, i) => {
-      const p = clamp(m * 1.9 - c.d * 0.9); // wave from the middle outwards
-      const h = 0.01 + c.h * p;
-      at.set(c.x, c.y, h / 2 + Math.sin(p * Math.PI) * 0.7);
-      blocks.setMatrixAt(i, m4.compose(at, noRot, size.set(s * 1.02, s * 1.02, h)));
-    });
-    blocks.instanceMatrix.needsUpdate = true;
-  }
+  /* ---------- Uploaded picture as a 3D icon. It replaces the whole house logo. ---------- */
+  const coin = createIcon3D(1060 * K, 0.55);
+  coin.group.position.set(0, Y(850), 0.3);
+  depth.add(coin.group);
 
   /* ---------- Crown ---------- */
   const crown = new THREE.Group();
@@ -282,11 +219,10 @@ export function createBadge(calm: boolean) {
     group,
     setLaunch(l: Launch) {
       const changed = current !== null && current.icon !== l.icon;
-      const fresh = current?.icon !== l.icon;
       current = l;
-      coin.visible = !!l.icon;
-      emblem.visible = !l.icon;
-      if (l.icon && fresh) void sample(l.icon).catch(() => {});
+      // With their own picture, none of the house logo is shown
+      shield.visible = emblem.visible = crown.visible = neck.visible = !l.icon;
+      coin.set(l.icon);
       if (changed && !calm) age = 0;
       lettering();
     },
@@ -314,7 +250,8 @@ export function createBadge(calm: boolean) {
       neck.rotation.set(-look.y * 0.22 * m, look.x * 0.35 * m, Math.sin(time * 1.1) * 0.035 * bob);
       const blink = !calm && time % 3.4 < 0.13 ? 0.12 : 1;
       for (const e of eyes) {
-        e.eye.scale.y = blink * (1 + excite * 0.55 * m);
+        const wink = !calm && e === eyes[1] && time % 7.3 > 7 ? 0.12 : 1;
+        e.eye.scale.y = Math.min(blink, wink) * (1 + excite * 0.55 * m);
         e.dot.position.set(look.x * 14 * K * m, look.y * 6 * K * m, 0);
       }
 
@@ -324,22 +261,19 @@ export function createBadge(calm: boolean) {
       moonlet.visible = m > 0.6;
       moonlet.position.set(Math.cos(a) * RING.rx * K, Math.sin(a) * RING.rx * K, 0);
 
-      if (coin.visible) {
-        raise(m);
-        rim.position.z = 0.1 * m;
-        coin.position.z = 0.14 + 0.45 * m;
-        coin.rotation.set(-look.y * 0.3 * m, look.x * 0.4 * m + Math.sin(time * 0.8) * 0.16 * bob, 0);
-      }
+      coin.group.rotation.set(-look.y * 0.25 * m, look.x * 0.45 * m + Math.sin(time * 0.8) * 0.3 * bob, Math.sin(time * 1.2) * 0.03 * bob);
+      coin.group.position.y = Y(850) + Math.sin(time * 1.6) * 0.07 * bob;
 
       for (const d of drops) {
         const p = (time * 0.55 + d.offset) % 1;
         const grow = Math.min(1, p * 3);
-        d.m.visible = m > 0.7 && !calm;
+        d.m.visible = m > 0.7 && !calm && !current?.icon;
         d.m.position.set(d.x, d.y - Math.max(0, p - 0.33) ** 2 * 3.4, 0);
         d.m.scale.set(grow, grow * (1 + p * 0.8), grow * (1 - smooth(0.85, 1, p)));
       }
     },
     dispose() {
+      coin.dispose();
       wordTex.dispose();
       tagTex.dispose();
     },

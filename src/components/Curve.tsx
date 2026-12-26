@@ -1,5 +1,5 @@
 /*
- * A practice bonding curve using Genius.fun's BNB numbers: a 6 BNB virtual reserve,
+ * A practice bonding curve using the launch factory's BNB numbers: a 6 BNB virtual reserve,
  * 1B supply and graduation at 15 BNB. `fill` is how much of the 15 BNB is raised, 0..1.
  */
 const RAISE = 15;

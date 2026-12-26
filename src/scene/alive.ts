@@ -46,12 +46,16 @@ export function createAlive(
   let talk = 2.5;
   let showing = 0;
   let line = 0;
+  let talking = 0;
+  let art: string | undefined;
+  let painted = false;
   let still = 0;
   const lastLook = new THREE.Vector2();
 
   const say = (text: string) => {
     showing = 4.2;
-    talk = 9;
+    talking = 1.8;
+    talk = 7;
     if (opts.bubble) opts.bubble.textContent = text;
     opts.onSay(text);
   };
@@ -62,7 +66,7 @@ export function createAlive(
       ? [mood.progress >= 1 ? "I graduated! PancakeSwap, here I am." : `My curve is ${pct} full. Keep me fed!`, "I'm really on BNB Chain now."]
       : [];
     const by: Record<Stage, string[]> = {
-      pad: [`Hi, I'm $${symbol}!`, "Launch me and I'll come alive for real.", "Poke me. Go on."],
+      pad: [`Hi, I'm $${symbol}!`, "Launch me and I'll come alive for real.", "Poke me. Go on.", "Watch this move.", "Upload your picture and I'll wear it in 3D."],
       ride: ["Don't look down!", "Walking on a rocket. Normal day.", "Higher!"],
       moon: ["One small step for a coin…", "I can see my blockchain from here!", "Low gravity. Big jumps."],
     };
@@ -119,15 +123,19 @@ export function createAlive(
     if (c < 1.45) {
       feet.copy(pad);
       const moving = Math.abs(Math.cos(calmT * 0.35)) > 0.45 && !opts.calm;
-      act = moving ? "walk" : "wave";
-      q.setFromAxisAngle(UP, camAngle + (moving ? Math.sign(Math.cos(calmT * 0.35)) * 0.9 : 0));
+      // Standing still, he shows off: a wave, a dance, then a spin
+      const trick = Math.floor(calmT / 6) % 3;
+      act = moving ? "walk" : opts.calm ? "wave" : (["wave", "dance", "spin"] as const)[trick];
+      if (act === "spin") feet.y += Math.abs(Math.sin(calmT * 3)) * 0.35;
+      q.setFromAxisAngle(UP, camAngle + (moving ? Math.sign(Math.cos(calmT * 0.35)) * 0.9 : act === "spin" ? calmT * 6 : 0));
+      scale = narrow ? 1 : 1.15;
     } else if (c < 1.95) {
       // Leaps aboard
       const k = smooth(1.45, 1.95, c);
       onRocket(calmT, camAngle, to);
       feet.lerpVectors(pad, to, k).y += Math.sin(k * Math.PI) * 2;
       act = "fly";
-      scale = 0.95 - 0.15 * k;
+      scale = (narrow ? 1 : 1.15) * (1 - k) + 0.8 * k;
     } else if (c < 6.8) {
       act = onRocket(calmT, camAngle, feet);
       scale = 0.8;
@@ -162,7 +170,8 @@ export function createAlive(
     critter.group.scale.setScalar(scale);
     // The deck folds away once the passenger has left
     deck.visible = c > 1.2 && c < 6.95;
-    critter.update(t, dt, act, pointer, energy);
+    talking -= dt;
+    critter.update(t, dt, act, pointer, energy, talking > 0 && act !== "sleep");
 
     talk -= dt;
     if (talk <= 0) {
@@ -171,7 +180,7 @@ export function createAlive(
     }
     showing -= dt;
     if (opts.bubble) {
-      head.set(0, 1.85, 0).applyMatrix4(critter.group.matrix.compose(critter.group.position, critter.group.quaternion, critter.group.scale)).project(camera);
+      head.set(0, 2.25, 0).applyMatrix4(critter.group.matrix.compose(critter.group.position, critter.group.quaternion, critter.group.scale)).project(camera);
       const on = showing > 0 && head.z < 1 && Math.abs(head.x) < 1 && Math.abs(head.y) < 1;
       opts.bubble.style.opacity = on ? "1" : "0";
       if (on) {
@@ -191,6 +200,14 @@ export function createAlive(
     paint(l: Parameters<typeof critter.paint>[0]) {
       symbol = l.ticker || "?";
       critter.paint(l);
+      // Celebrate a freshly uploaded picture
+      if (painted && l.icon && l.icon !== art) {
+        react = { act: "cheer", left: 2.2, total: 2.2 };
+        still = 0;
+        say("Whoa, new 3D look!");
+      }
+      art = l.icon;
+      painted = true;
     },
     setMood(m: Mood) {
       mood = m;
