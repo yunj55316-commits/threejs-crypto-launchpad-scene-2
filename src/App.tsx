@@ -5,7 +5,14 @@ import { Logo } from "./brand/Logo";
 import { Builder } from "./components/Builder";
 import { hush, speak } from "./lib/voice";
 import { Profile } from "./components/Profile";
-import { aliveToken, readLive, type LaunchRecord, type Live } from "./launch/factory";
+import { aliveToken, readLive, solanaToken, type LaunchRecord, type Live } from "./launch/factory";
+import { useNetwork } from "./useNetwork";
+import { NetworkSwitch } from "./components/NetworkSwitch";
+import { Panel, SideMenu, type PanelId } from "./components/SideMenu";
+import { Charts } from "./components/panels/Charts";
+import { Docs } from "./components/panels/Docs";
+import { Telegram } from "./components/panels/Telegram";
+import { Tracker } from "./components/panels/Tracker";
 import { Curve } from "./components/Curve";
 import { Manifest } from "./components/Manifest";
 import { findCurve } from "./launch/chain";
@@ -39,20 +46,26 @@ const STATIONS = [
   { c: 7, label: "Moon" },
 ];
 
-const RULES = [
+const rules = (solana: boolean) => [
   {
     title: "Nobody boards early",
-    body: "No presale. All 1,000,000,000 tokens are minted into the curve. For the first 15 seconds most buyers pay a steep, fast-falling anti-sniper fee; the creator is exempt.",
+    body: solana
+      ? "No presale. 1,000,000,000 tokens are minted to a Meteora bonding curve. Trades in the first minute pay a steep, falling anti-sniper fee, starting at 50%."
+      : "No presale. All 1,000,000,000 tokens are minted into the curve. For the first 15 seconds most buyers pay a steep, fast-falling anti-sniper fee; the creator is exempt.",
     side: "left",
   },
   {
     title: "Every buy burns fuel",
-    body: "A bonding curve sets the price. Each buy pushes it up, each sell pulls it down, and anyone can check the maths on-chain.",
+    body: solana
+      ? "Meteora's Dynamic Bonding Curve sets the price in SOL. Each buy pushes it up, each sell pulls it down, and every trade is on-chain."
+      : "A bonding curve sets the price. Each buy pushes it up, each sell pulls it down, and anyone can check the maths on-chain.",
     side: "right",
   },
   {
     title: "Then the tank gets welded shut",
-    body: "At 15 BNB the curve is complete. The funds and the reserved tokens move into a PancakeSwap pool whose position is locked for good.",
+    body: solana
+      ? "After about 89 SOL is raised the curve is complete. The liquidity moves into a Meteora DAMM v2 pool and is permanently locked."
+      : "At 15 BNB the curve is complete. The funds and the reserved tokens move into a PancakeSwap pool whose position is locked for good.",
     side: "left",
   },
 ];
@@ -79,7 +92,14 @@ export default function App() {
   const [noGl, setNoGl] = useState(false);
   const [fill, setFill] = useState(0.22);
   const [ready, setReady] = useState(false);
-  const [record, setRecord] = useState<LaunchRecord | null>(aliveToken.get);
+  const net = useNetwork();
+  const [bnbRecord, setBnbRecord] = useState<LaunchRecord | null>(aliveToken.get);
+  const [solRecord, setSolRecord] = useState<LaunchRecord | null>(solanaToken.get);
+  const record = net.id === "solana" ? solRecord : bnbRecord;
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [chartToken, setChartToken] = useState("");
+  const closePanel = useCallback(() => setPanel(null), []);
   const [live, setLive] = useState<Live | null>(null);
   const [voice, setVoice] = useState(() => {
     try {
@@ -182,6 +202,7 @@ export default function App() {
     };
   }, []);
 
+
   useEffect(() => {
     scene.current?.setLaunch(active);
   }, [active]);
@@ -193,12 +214,13 @@ export default function App() {
     let stopped = false;
     let timer = 0;
     let curve: `0x${string}` | undefined;
+    const solanaPool = net.id === "solana" ? matches.pool : undefined;
     let last: number | null = null;
     const beat = async () => {
       try {
-        curve ??= await findCurve(matches.address);
-        if (curve) {
-          const next = await readLive(curve);
+        if (net.id === "bnb") curve ??= await findCurve(matches.address as `0x${string}`);
+        const next = solanaPool ? await (await import("./solana/dbc")).readSolanaLive(solanaPool) : curve ? await readLive(curve) : null;
+        if (next) {
           if (stopped) return;
           setLive(next);
           if (last !== null && next.progress !== last) {
@@ -217,15 +239,20 @@ export default function App() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [matches?.address]);
+  }, [matches?.address, net.id]);
 
   useEffect(() => {
     scene.current?.setMood({ progress: matches ? (live?.progress ?? 0) : 0, live: !!matches });
   }, [matches, live]);
 
   const adopt = (r: LaunchRecord, keepArt: boolean) => {
-    aliveToken.set(r);
-    setRecord(r);
+    if (r.network === "solana") {
+      solanaToken.set(r);
+      setSolRecord(r);
+    } else {
+      aliveToken.set(r);
+      setBnbRecord(r);
+    }
     setFlying(0);
     setOwn((o) => ({ ...o, name: r.name, ticker: r.ticker, icon: keepArt ? o.icon : undefined }));
   };
@@ -341,16 +368,66 @@ export default function App() {
         <p className="mt-2 text-sm">Keep scrolling to lift off</p>
       </div>
 
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-3 p-4 sm:px-8 sm:py-6">
+      <SideMenu
+        panel={panel}
+        open={menu}
+        onClose={() => setMenu(false)}
+        onPick={(id) => {
+          setPanel(id);
+          setMenu(false);
+          if (!id) go(0);
+        }}
+      />
+      {panel === "launches" && (
+        <Panel title="New launches" lead={`Fresh tokens from the ${net.launchpad} launchpad on ${net.name}.`} onClose={closePanel}>
+          <Tracker
+            onChart={(a) => {
+              setChartToken(a);
+              setPanel("charts");
+            }}
+          />
+        </Panel>
+      )}
+      {panel === "charts" && (
+        <Panel title="Token charts" lead="Follow any token on BNB Chain or Solana." onClose={closePanel}>
+          <Charts token={chartToken} onToken={setChartToken} mine={[bnbRecord, solRecord]} />
+        </Panel>
+      )}
+      {panel === "telegram" && (
+        <Panel title="Telegram bot" lead="New launches, charts and help, right in your chats." onClose={closePanel}>
+          <Telegram />
+        </Panel>
+      )}
+      {panel === "docs" && (
+        <Panel title="Docs" lead="How launching works on BNB Chain and Solana." onClose={closePanel}>
+          <Docs />
+        </Panel>
+      )}
+
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 p-3 sm:px-8 sm:py-6 lg:left-[5.5rem]">
+        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          aria-label="Open menu"
+          aria-expanded={menu}
+          onClick={() => setMenu(true)}
+          className="pointer-events-auto rounded-full bg-ink/90 p-2.5 text-white lg:hidden"
+        >
+          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
         <button
           type="button"
           onClick={() => go(0)}
           className="pointer-events-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-ink/90 py-1.5 pr-3 pl-1.5 font-display text-base sm:pr-5 sm:pl-2 sm:text-xl leading-none text-sun transition-colors hover:bg-ink focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[var(--fg)]"
         >
           <Logo className="size-7 sm:size-9" title="" />
-          Crypto Junkie
+          <span className="max-sm:sr-only">Crypto Junkie</span>
         </button>
+        </div>
         <div className="flex items-center justify-end gap-1.5 sm:gap-2">
+          <NetworkSwitch className="max-md:hidden" />
           <WalletButton
             onLaunch={() => {
               setFlying(0);
@@ -422,7 +499,7 @@ export default function App() {
         </div>
       )}
 
-      <main ref={content} className="pointer-events-none relative z-20 overflow-x-clip">
+      <main ref={content} className="pointer-events-none relative z-20 overflow-x-clip lg:pl-[5.5rem]">
         <section data-chapter className="chapter !pt-20 !pb-3 lg:items-end lg:justify-center lg:!pb-4 lg:pr-44">
           <Builder
             value={own}
@@ -449,7 +526,7 @@ export default function App() {
             <Words text="Your coin comes alive" />
           </h2>
           <p data-fx="rise" className="mt-5 max-w-[27rem] text-lg leading-relaxed sm:mt-7 sm:text-xl">
-            Give your meme coin a face, a voice and a rocket. Pick a name and icon, watch it spring to life in 3D, then launch it on BNB Chain, trade it and rally your crew on Telegram.
+            Give your meme coin a face, a voice and a rocket. Pick a name and icon, watch it spring to life in 3D, then launch it on {net.name}, trade it and rally your crew on Telegram.
           </p>
           <div data-fx="rise" className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 sm:mt-8">
             <button type="button" onClick={() => go(0)} className="btn btn-primary">
@@ -467,9 +544,10 @@ export default function App() {
           <h2 className="sr-only">Ignition</h2>
         </section>
 
-        {RULES.map((r, i) => (
+        {rules(net.id === "solana").map((r, i) => (
+
           <section
-            key={r.title}
+            key={i}
             data-chapter
             className={`chapter lg:min-h-[135svh] lg:justify-center ${r.side === "right" ? "lg:items-end lg:pr-44" : ""}`}
           >
@@ -543,7 +621,7 @@ export default function App() {
               </label>
             )}
             <p data-fx="rise" className="mt-5 max-w-sm text-sm leading-relaxed">
-              Launching creates a real token on BNB Chain and cannot be undone. None of this is financial advice.
+              Launching creates a real token on {net.name} and cannot be undone. None of this is financial advice.
             </p>
             <Profile token={active} record={matches} live={live} className="mt-8 hidden self-end lg:absolute lg:top-28 lg:right-40 lg:mt-0 lg:block" />
           </div>

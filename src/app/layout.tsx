@@ -5,9 +5,9 @@ import "@fontsource/rubik-wet-paint/latin-400.css";
 import "@fontsource-variable/instrument-sans/wght.css";
 import "./globals.css";
 
-const title = "Crypto Junkie: launch a meme coin that talks";
+const title = "Crypto Junkie: launch a talking meme coin on BNB Chain or Solana";
 const description =
-  "Launch a meme coin with a face and a voice. Watch your logo come alive in 3D, launch it on BNB Chain, trade it and rally your community on Telegram.";
+  "Give your meme coin a face and a voice. Launch it on BNB Chain with Genius.fun or on Solana with a Meteora bonding curve, then track new launches, follow charts and rally your community on Telegram.";
 
 export const metadata: Metadata = {
   title,

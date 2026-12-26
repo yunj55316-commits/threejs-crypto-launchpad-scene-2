@@ -2,6 +2,9 @@ import { useRef, useState } from "react";
 import { readIcon } from "../brand/icon";
 import { Logo } from "../brand/Logo";
 import { LaunchControls } from "../launch/LaunchControls";
+import { useNetwork } from "../useNetwork";
+import { SolanaLaunchControls } from "../solana/SolanaLaunchControls";
+import { NetworkSwitch } from "./NetworkSwitch";
 import type { LaunchRecord } from "../launch/factory";
 import { cleanTicker, PAINTS, type Launch } from "../lib/launch";
 import { usePinnedLogo } from "../lib/usePinnedLogo";
@@ -37,6 +40,8 @@ export function Builder({
   const [over, setOver] = useState(false);
   const [error, setError] = useState(false);
   const logo = usePinnedLogo(value.icon);
+  const net = useNetwork();
+  const Controls = net.id === "solana" ? SolanaLaunchControls : LaunchControls;
   // The file is read asynchronously, so merge into the newest values
   const latest = useRef(value);
   latest.current = value;
@@ -80,6 +85,8 @@ export function Builder({
       </div>
 
       <fieldset disabled={busy} className="min-w-0">
+        <NetworkSwitch long className="mt-2.5" />
+        <p className="mt-1 text-center text-[0.7rem] leading-snug">{net.tagline}</p>
         <div className="mt-3 flex gap-3">
           <label
             onDragOver={(e) => {
@@ -210,7 +217,9 @@ export function Builder({
         </div>
       </fieldset>
 
-      <LaunchControls
+      <Controls
+        // A fresh set of controls per network, so nothing carries over
+        key={net.id}
         value={value}
         logo={logo}
         record={record}

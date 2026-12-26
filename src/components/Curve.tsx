@@ -1,23 +1,25 @@
+import { useNetwork } from "../useNetwork";
+
 /*
- * A practice bonding curve using the launch factory's BNB numbers: a 6 BNB virtual reserve,
- * 1B supply and graduation at 15 BNB. `fill` is how much of the 15 BNB is raised, 0..1.
+ * A practice bonding curve using each launchpad's numbers: the virtual reserve and the amount
+ * raised at graduation, with 1B supply. `fill` is how much of the goal is raised, 0..1.
  */
-const RAISE = 15;
-const PHANTOM = 6;
-const price = (s: number) => (PHANTOM + RAISE * s) ** 2 / (PHANTOM * 1e9);
-const raised = (s: number) => RAISE * s;
+const SHAPE = { bnb: { raise: 15, phantom: 6 }, solana: { raise: 88.6, phantom: 32.3 } };
 
 const W = 320;
 const H = 104;
 const px = (s: number) => 4 + s * (W - 8);
-const py = (s: number) => H - 6 - (price(s) / price(1)) * (H - 14);
-const path = (to: number) =>
-  Array.from({ length: 41 }, (_, i) => {
-    const s = (i / 40) * to;
-    return `${i ? "L" : "M"}${px(s).toFixed(1)} ${py(s).toFixed(1)}`;
-  }).join(" ");
 
 export function Curve({ ticker, fill, onTrade }: { ticker: string; fill: number; onTrade: (next: number) => void }) {
+  const { id, coin } = useNetwork();
+  const { raise, phantom } = SHAPE[id];
+  const price = (s: number) => (phantom + raise * s) ** 2 / (phantom * 1e9);
+  const py = (s: number) => H - 6 - (price(s) / price(1)) * (H - 14);
+  const path = (to: number) =>
+    Array.from({ length: 41 }, (_, i) => {
+      const s = (i / 40) * to;
+      return `${i ? "L" : "M"}${px(s).toFixed(1)} ${py(s).toFixed(1)}`;
+    }).join(" ");
   const full = fill >= 1;
   const trade = (d: number) => onTrade(Math.round(Math.min(1, Math.max(0, fill + d)) * 100) / 100);
   const pct = Math.round(fill * 100);
@@ -26,7 +28,7 @@ export function Curve({ ticker, fill, onTrade }: { ticker: string; fill: number;
     <div className="pointer-events-auto mt-5 w-full max-w-md rounded-3xl border border-white/10 bg-ink/85 p-4 text-white shadow-2xl backdrop-blur-md sm:p-5">
       <div className="flex items-baseline justify-between gap-3">
         <p className="font-display text-2xl leading-none text-sun">${ticker}</p>
-        <p className="text-sm font-semibold tabular-nums">{price(fill).toFixed(10)} BNB</p>
+        <p className="text-sm font-semibold tabular-nums">{price(fill).toFixed(10)} {coin}</p>
       </div>
 
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`Bonding curve, ${pct}% filled`}>
@@ -42,7 +44,7 @@ export function Curve({ ticker, fill, onTrade }: { ticker: string; fill: number;
       <p className="mt-2 flex justify-between text-sm tabular-nums" aria-live="polite">
         <span>{full ? "Curve full, tank welded" : `${pct}% filled`}</span>
         <span>
-          {raised(fill).toFixed(1)} / {RAISE} BNB
+          {(raise * fill).toFixed(1)} / {raise} {coin}
         </span>
       </p>
 

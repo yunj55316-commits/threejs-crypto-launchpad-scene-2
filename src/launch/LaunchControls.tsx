@@ -65,7 +65,7 @@ export function LaunchControls({
       pendingLaunch.set(null);
       setPending(null);
       setBusy("");
-      onLaunched({ address: token, name: job.name, ticker: job.ticker, hash: job.hash });
+      onLaunched({ network: "bnb", address: token, name: job.name, ticker: job.ticker, hash: job.hash });
     } catch (e) {
       if (e instanceof LaunchFailed) {
         pendingLaunch.set(null);
