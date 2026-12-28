@@ -35,7 +35,7 @@ export function createWorld(scene: THREE.Scene) {
   /* ---------- Home planet ---------- */
   const home = new THREE.Group();
   scene.add(home);
-  const ground = add(home, new THREE.SphereGeometry(PLANET_R, 128, 96), matte("#2f6b57"), 0, PLANET_Y, 0);
+  const ground = add(home, new THREE.SphereGeometry(PLANET_R, 128, 96), matte("#101c3a"), 0, PLANET_Y, 0);
   ground.castShadow = false;
 
   const onPlanet = (o: THREE.Object3D, angle: number, dist: number, lift = 0) => {
@@ -45,10 +45,10 @@ export function createWorld(scene: THREE.Scene) {
     o.quaternion.setFromUnitVectors(UP, dir);
   };
 
-  const concrete = matte("#cfd9d2");
+  const concrete = matte("#2a3658", 0.5);
   const red = matte("#1f8f78", 0.5);
   const yellow = matte("#bfe23c", 0.5);
-  const navy = matte("#1e2b30", 0.6);
+  const navy = matte("#0d1328", 0.6);
 
   add(home, new THREE.CylinderGeometry(4.1, 4.5, 0.6, 72), concrete, 0, -0.42, 0);
   add(home, new THREE.CylinderGeometry(2.3, 2.3, 0.12, 64), navy, 0, -0.07, 0);
@@ -96,9 +96,9 @@ export function createWorld(scene: THREE.Scene) {
   onPlanet(hangar, -2.35, 12, -0.05);
   home.add(hangar);
 
-  const leafA = matte("#7fbf3a");
-  const leafB = matte("#1f8f78");
-  const trunk = matte("#835a40");
+  const leafA = matte("#2c7a78");
+  const leafB = matte("#2a4a86");
+  const trunk = matte("#3a3054");
   for (let i = 0; i < 80; i++) {
     const t = new THREE.Group();
     const s = 0.6 + rand() * 0.8;
@@ -113,8 +113,8 @@ export function createWorld(scene: THREE.Scene) {
   }
 
   /* ---------- Clouds ---------- */
-  const cloudMat = matte("#ffffff", 1);
-  cloudMat.emissive.set("#8fb8a8");
+  const cloudMat = matte("#c9cdfa", 1);
+  cloudMat.emissive.set("#5a4fa8");
   cloudMat.emissiveIntensity = 0.28;
   const clouds: { g: THREE.Group; x: number; s: number; base: number }[] = [];
   const puffGeo = new THREE.IcosahedronGeometry(1, 4);

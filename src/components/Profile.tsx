@@ -20,7 +20,7 @@ export function Profile({
   const supply = live?.supply ?? ECONOMICS.supply;
   const pool = (ECONOMICS.inPool / ECONOMICS.supply) * 100;
   return (
-    <section aria-label="Token profile" className={`pointer-events-auto w-80 max-w-full rounded-3xl bg-ink/90 p-4 text-sm text-white shadow-2xl ${className}`}>
+    <section aria-label="Token profile" className={`pointer-events-auto w-80 max-w-full panel p-4 text-sm ${className}`}>
       <div className="flex items-center gap-3">
         <Logo icon={token.icon} ticker={token.ticker} className="size-14 shrink-0" title="" />
         <div className="min-w-0">

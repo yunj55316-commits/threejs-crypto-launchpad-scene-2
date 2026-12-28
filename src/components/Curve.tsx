@@ -23,7 +23,7 @@ export function Curve({ ticker, fill, onTrade }: { ticker: string; fill: number;
   const pct = Math.round(fill * 100);
 
   return (
-    <div className="pointer-events-auto mt-5 w-full max-w-md rounded-3xl border border-white/10 bg-ink/85 p-4 text-white shadow-2xl backdrop-blur-md sm:p-5">
+    <div className="pointer-events-auto mt-5 w-full max-w-md panel p-4 sm:p-5">
       <div className="flex items-baseline justify-between gap-3">
         <p className="font-display text-2xl leading-none text-sun">${ticker}</p>
         <p className="text-sm font-semibold tabular-nums">{price(fill).toFixed(10)} BNB</p>

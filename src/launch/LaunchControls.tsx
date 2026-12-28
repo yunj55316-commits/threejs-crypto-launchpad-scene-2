@@ -18,7 +18,7 @@ import {
 
 const FEES = [0, 50, 100, 200];
 const field =
-  "mt-1 block w-full rounded-lg border-2 border-ink/20 bg-white px-2 py-1 text-sm font-normal text-ink outline-none focus:border-ink";
+  "mt-1 block w-full rounded-lg border border-white/20 bg-white/10 px-2 py-1 text-base font-normal text-white outline-none focus:border-sun";
 const link = "font-semibold underline underline-offset-4";
 const action = "btn btn-primary mt-2 w-full !py-3 !text-base";
 
@@ -31,7 +31,10 @@ export function LaunchControls({
   onMissingSymbol,
   onLaunched,
   onTestFlight,
+  compact,
 }: {
+  /** Leaves out the options and step list to keep the card small. */
+  compact: boolean;
   value: Launch;
   /** The pinned image whose link is written on-chain as the token logo. */
   logo: PinnedLogo;
@@ -106,14 +109,14 @@ export function LaunchControls({
   const step = !connected ? 0 : !isSigned ? 1 : 2;
   const shown = error || signError;
   const alert = shown && (
-    <p role="alert" className="mt-2 text-sm font-semibold text-[#b3230d]">
+    <p role="alert" className="mt-2 text-sm font-semibold text-[#ff8a75]">
       {shown}
     </p>
   );
 
   if (pending)
     return (
-      <div className="mt-3 rounded-2xl bg-white p-3 text-sm" role="status">
+      <div className="mt-3 rounded-2xl bg-white/10 p-3 text-sm" role="status">
         <p className="font-semibold">
           Your ${pending.ticker} launch was sent. {busy === "wait" ? "Waiting for the chain…" : ""}
         </p>
@@ -144,7 +147,7 @@ export function LaunchControls({
 
   if (record)
     return (
-      <div className="mt-3 rounded-2xl bg-sun p-3 text-sm" role="status">
+      <div className="mt-3 rounded-2xl bg-sun p-3 text-sm text-ink" role="status">
         <p className="text-base font-bold">${record.ticker} is live on BNB Chain</p>
         <p className="font-mono text-xs break-all">{record.address}</p>
         <p className="mt-2 flex flex-wrap gap-4">
@@ -164,19 +167,19 @@ export function LaunchControls({
 
   return (
     <div className="mt-2.5">
-      <details className="rounded-xl bg-ink/5 px-3 py-1.5">
+      <details className={`rounded-xl bg-white/5 px-3 py-1.5 ${compact ? "hidden" : ""}`}>
         <summary className="cursor-pointer text-xs font-bold">More options · {feeBps / 100}% creator fee</summary>
         <fieldset className="max-h-[30svh] overflow-y-auto overscroll-contain px-0.5 pt-2 pb-1" disabled={!!busy} data-lenis-prevent>
           <legend className="sr-only">Launch options</legend>
           <p className="text-xs font-semibold">Your creator fee on each trade (the launch contract adds 0.5%)</p>
-          <div className="mt-1 grid grid-cols-4 gap-1 rounded-xl bg-ink/10 p-1">
+          <div className="mt-1 grid grid-cols-4 gap-1 rounded-xl bg-white/10 p-1">
             {FEES.map((f) => (
               <button
                 key={f}
                 type="button"
                 aria-pressed={feeBps === f}
                 onClick={() => setFeeBps(f)}
-                className={`rounded-lg py-1 text-sm font-semibold ${feeBps === f ? "bg-ink text-cream" : "hover:bg-white/60"}`}
+                className={`rounded-lg py-1 text-sm font-semibold ${feeBps === f ? "bg-sun text-ink" : "hover:bg-white/15"}`}
               >
                 {f / 100}%
               </button>
@@ -207,12 +210,12 @@ export function LaunchControls({
         </fieldset>
       </details>
 
-      <ol aria-label="Launch steps" className="mt-2 grid grid-cols-3 gap-1.5 text-center text-[0.7rem] font-bold">
+      <ol aria-label="Launch steps" className={`mt-2 ${compact ? "hidden" : "grid"} grid-cols-3 gap-1.5 text-center text-[0.7rem] font-bold`}>
         {["Connect", "Sign", "Launch"].map((label, i) => (
           <li
             key={label}
             aria-current={step === i ? "step" : undefined}
-            className={`rounded-full px-2 py-0.5 ${step === i ? "bg-ink text-cream" : i < step ? "bg-sun" : "bg-ink/10"}`}
+            className={`rounded-full px-2 py-0.5 ${step === i ? "bg-white text-ink" : i < step ? "bg-sun text-ink" : "bg-white/10"}`}
           >
             {i < step ? "✓" : i + 1} {label}
           </li>
@@ -248,7 +251,7 @@ export function LaunchControls({
         </button>
       )}
       {alert}
-      <p className="mt-1.5 text-center text-[0.7rem] leading-snug">
+      <p className="mt-1.5 text-center text-[0.7rem] leading-snug text-white/70">
         0.002 BNB + gas · real and permanent ·{" "}
         <a className="underline" href={`https://bscscan.com/address/${FACTORY}`} target="_blank" rel="noreferrer">
           contract

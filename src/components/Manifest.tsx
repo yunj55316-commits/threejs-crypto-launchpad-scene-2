@@ -12,7 +12,7 @@ export function Manifest({
   const rows = [own, ...SAMPLES];
   return (
     <div className="w-full max-w-xl">
-      <div data-fx="right" className="pointer-events-auto overflow-hidden rounded-[1.75rem] bg-[#142126] p-2">
+      <div data-fx="right" className="pointer-events-auto panel overflow-hidden p-2">
         <h2 className="px-4 pt-5 font-display text-[clamp(2.1rem,4vw,3.6rem)] leading-[0.95] text-white">
           Try someone else's rocket
         </h2>

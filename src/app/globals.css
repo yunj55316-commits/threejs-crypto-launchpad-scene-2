@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #10191d;
+  --color-ink: #0b0e22;
   --color-cream: #f1f7e8;
   --color-sun: #bfe23c;
   --font-display: "Rubik Wet Paint", system-ui, sans-serif;
@@ -11,9 +11,9 @@
 @layer base {
   html {
     scrollbar-width: thin;
-    scrollbar-color: #3b5a50 #0f171a;
-    background: #0f171a;
-    color-scheme: light;
+    scrollbar-color: #3a3f78 #07071c;
+    background: #07071c;
+    color-scheme: dark;
   }
   body {
     margin: 0;
@@ -31,8 +31,8 @@
 
 @layer components {
   .sky {
-    --sky-a: #1e2b30;
-    --sky-b: #27453f;
+    --sky-a: #07071c;
+    --sky-b: #1a1747;
     --fg: #ffffff;
   }
   .sky-fill {
@@ -46,7 +46,20 @@
     position: absolute;
     inset: -3.5rem -4.5rem;
     z-index: -1;
-    background: radial-gradient(closest-side, rgb(12 22 25 / 0.82), rgb(12 22 25 / 0.55) 60%, transparent);
+    background: radial-gradient(closest-side, rgb(7 8 26 / 0.82), rgb(7 8 26 / 0.55) 60%, transparent);
+  }
+  /* Dark glass shared by every floating card */
+  .panel {
+    border: 1px solid rgb(255 255 255 / 0.14);
+    border-radius: 1.5rem;
+    background: linear-gradient(160deg, rgb(22 26 62 / 0.86), rgb(9 11 30 / 0.84));
+    color: #fff;
+    box-shadow:
+      0 24px 60px -24px rgb(0 0 0 / 0.8),
+      0 0 34px -12px rgb(123 92 255 / 0.65),
+      inset 0 1px 0 rgb(255 255 255 / 0.08);
+    backdrop-filter: blur(14px);
+    scrollbar-width: thin;
   }
   .btn {
     @apply pointer-events-auto inline-block rounded-full px-7 py-4 text-lg leading-none font-bold whitespace-nowrap;
@@ -87,5 +100,21 @@
 @media (prefers-reduced-motion: reduce) {
   .btn {
     transition: none;
+  }
+}
+
+/* Phones on their side: the card becomes a narrow side panel. Unlayered so it beats the utilities. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .hero-chapter {
+    align-items: flex-end;
+    justify-content: center;
+    padding: 3.75rem 0.625rem 0.5rem;
+  }
+  .hero-chapter #create-card {
+    width: 21rem;
+  }
+  .hero-chapter form {
+    max-height: calc(100svh - 4.25rem);
+    overflow-y: auto;
   }
 }

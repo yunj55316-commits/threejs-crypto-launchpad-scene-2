@@ -3,6 +3,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Launch } from "../lib/launch";
 import { clamp, smooth, track } from "../lib/track";
+import { createArena } from "./arena";
 import { createAlive, type Mood } from "./alive";
 import { createBadge } from "./badge";
 import { createEffects } from "./effects";
@@ -24,12 +25,19 @@ const T = {
   theta: track([[0, -0.3], [1, 0.42], [2, 0.06], [3, 0.62], [4, -0.5], [5, 0.45], [6, -0.4], [7, 0.3]]),
   phi: track([[0, 1.5], [1, 1.47], [2, 1.56], [3, 1.02], [4, 1.62], [5, 1.08], [6, 1.36], [6.6, 1.5], [7, 1.42]]),
   r: track([[0, 13], [1, 17], [2, 17], [3, 16], [4, 13], [5, 16], [6, 18], [6.6, 34], [7, 17.5]]),
-  aim: track([[0, 2.6], [1, 3.5], [2, 2.2], [3, 1.8], [6, 2.4], [7, 3.7]]),
+  aim: track([[0, 2.85], [1, 3.5], [2, 2.2], [3, 1.8], [6, 2.4], [7, 3.7]]),
   shift: track([[0, -0.2], [1, 0.23], [2, 0], [3, 0.2], [4, -0.2], [5, 0.2], [6, -0.23], [6.6, 0], [7, 0.12]]),
   // On narrow screens the rocket sits above the copy, except on the moon.
   phoneZoom: track([[0, 2.35], [1, 1.5], [2, 1.5], [3, 1.5], [4, 2.5], [5, 1.6], [6, 1.65], [6.6, 1.42], [7, 1.5]]),
   lift: track([[0, -0.27], [1, -0.2], [2, 0], [3, -0.2], [4, -0.31], [5, -0.2], [6, -0.27], [6.6, 0], [7, 0.17]]),
 };
+
+/* The hero shot on the first screen: badge, mascot and pad, in world units */
+const HERO_W = 6.8;
+const HERO_H = 8.1;
+
+/** The part of the screen, in CSS pixels, that no panel is covering. */
+export type Frame = { x: number; y: number; w: number; h: number };
 
 export type SceneHandle = {
   setLaunch: (l: Launch) => void;
@@ -52,10 +60,12 @@ export function createScene(
     calm: boolean;
     bubble: HTMLElement | null;
     onSay: (text: string) => void;
+    frame: () => Frame;
   },
 ): SceneHandle {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  const lite = Math.min(window.innerWidth, window.innerHeight) < 600;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, lite ? 1.5 : 1.75));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
@@ -91,6 +101,8 @@ export function createScene(
   const effects = createEffects(scene, rocket.group, opts.calm);
   const alive = createAlive(scene, rocket.group, opts);
   const lunar = createLunar(scene, opts.calm);
+  const arena = createArena(scene, { calm: opts.calm, lite });
+  let shot: { d: number; x: number; y: number } | null = null;
   let kick = 0;
   let speed = 0;
   let landed = false;
@@ -115,14 +127,14 @@ export function createScene(
     const g = badge.group;
     // Room for the headline below on phones, and for the whole crown on the create screen
     const create = 1 - smooth(0, 1, c);
-    g.position.set(T.x(c), Math.max(3.4, T.y(c) + T.aim(c)) + (narrow ? 0.95 - 0.35 * create : -0.35 * create), 0);
+    g.position.set(T.x(c), Math.max(3.4, T.y(c) + T.aim(c)) + (narrow ? 0.95 - 0.45 * create : 0.55 * create), 0);
     buddy
       .copy(rocket.group.position)
       .addScaledVector(side, narrow ? (landed > 0.5 ? -2 : 1.9) : 3.5 + landed * 0.15)
       .addScaledVector(front, 0.5);
     buddy.y += narrow ? 5.2 - landed * 3 : 4.3;
     g.position.lerp(buddy, lead);
-    const big = narrow ? 0.72 + 0.12 * create : 1 - 0.22 * create;
+    const big = narrow ? 0.72 + 0.1 * create : 1 - 0.18 * create;
     g.scale.setScalar(big + ((narrow ? 0.22 : 0.3) + landed * (narrow ? 0.05 : 0.18) - big) * lead);
     const alive = opts.calm ? 0 : badge.morph();
     g.rotation.set(
@@ -226,6 +238,8 @@ export function createScene(
     const box = canvas.getBoundingClientRect();
     ray.setFromCamera(tap.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), camera);
     if (ray.intersectObject(alive.object, true).length) alive.react("poke");
+    // Any other tap sends a shockwave across the floor
+    arena.burst();
   };
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointerup", onUp);
@@ -289,8 +303,21 @@ export function createScene(
     badge.update(t, raw, pointer, clamp(thrust));
     target.set(T.x(c), T.y(c) + T.aim(c), 0);
     const zoom = narrow ? (W / H < 0.75 ? T.phoneZoom(c) : 1.2) : 1;
+    // First screen: fit the hero into whatever the create card leaves free
+    const free = opts.frame();
+    const half = Math.tan(THREE.MathUtils.degToRad(16));
+    const perUnit = Math.max(1, Math.min(free.w / HERO_W, free.h / HERO_H));
+    const fit = { d: clamp(H / (2 * half * perUnit), 11, 44), x: W / 2 - (free.x + free.w / 2), y: H / 2 - (free.y + free.h / 2) };
+    if (!shot) shot = fit;
+    else {
+      const ease = opts.calm ? 1 : 1 - Math.exp(-dt * 7);
+      shot.d += (fit.d - shot.d) * ease;
+      shot.x += (fit.x - shot.x) * ease;
+      shot.y += (fit.y - shot.y) * ease;
+    }
+    const hero = 1 - smooth(0, 0.9, c);
     sph.set(
-      T.r(c) * zoom,
+      THREE.MathUtils.lerp(T.r(c) * zoom, shot.d, hero),
       clamp(T.phi(c) + controls.getPolarAngle() - Math.PI / 2, 0.15, 1.9),
       T.theta(c) +
         controls.getAzimuthalAngle() +
@@ -304,7 +331,14 @@ export function createScene(
     camera.lookAt(target);
     // A touch of wider lens at speed
     camera.fov = 32 + (opts.calm ? 0 : speed * 4 + kick * 2);
-    camera.setViewOffset(W, H, narrow ? 0 : -T.shift(c) * W, narrow ? -T.lift(c) * H : 0, W, H);
+    camera.setViewOffset(
+      W,
+      H,
+      THREE.MathUtils.lerp(narrow ? 0 : -T.shift(c) * W, shot.x, hero),
+      THREE.MathUtils.lerp(narrow ? -T.lift(c) * H : 0, shot.y, hero),
+      W,
+      H,
+    );
 
     keepBadgeInFrame(c, narrow);
     if (c > 6.93 && !landed) {
@@ -319,6 +353,7 @@ export function createScene(
 
     alive.update(t, dt, c, camera, pointer, { w: W, h: H });
     lunar.update(t, dt, c, camera);
+    arena.update(t, dt, c, camera, g.position.y, H * renderer.getPixelRatio());
 
     opts.onFrame(c);
     renderer.render(scene, camera);
@@ -331,6 +366,7 @@ export function createScene(
     world.paint(current);
     badge.setLaunch(current);
     alive.paint(current);
+    arena.paint(current);
   };
   document.fonts.load('100px "Rubik Wet Paint"').then(repaint, () => {});
 
@@ -341,7 +377,10 @@ export function createScene(
     },
     replay: badge.replay,
     setMood: alive.setMood,
-    react: alive.react,
+    react(kind) {
+      alive.react(kind);
+      arena.burst();
+    },
     boost(strength = 1) {
       if (opts.calm) return;
       kick = Math.min(1.5, kick + strength);
@@ -385,6 +424,7 @@ export function createScene(
       effects.dispose();
       rocket.dispose();
       badge.dispose();
+      arena.dispose();
       window.removeEventListener("pointermove", onPointer);
       env.dispose();
       pmrem.dispose();

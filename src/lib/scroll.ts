@@ -52,7 +52,7 @@ export function createScroll(root: HTMLElement, calm: boolean) {
       const done = f.top < vh ? 0 : Math.min(f.top - vh * settle + f.delay * vh * 0.035, max - 2);
       const enter = f.top < vh ? 1 : easeOut(clamp((y - done + span) / span));
       // Copy that is still on screen at the very end of the page never leaves
-      const leave = f.bottom > max + vh * 0.05 ? 0 : clamp((y + vh * (f.el.tagName === "FORM" ? 0.34 : 0.22) - f.bottom) / (vh * 0.16));
+      const leave = f.bottom > max + vh * 0.05 ? 0 : clamp((y + vh * ("card" in f.el.dataset ? 0.34 : 0.22) - f.bottom) / (vh * 0.16));
       const inv = 1 - enter;
       f.el.style.opacity = String(enter * (1 - leave));
       if (calm || f.kind === "fade") continue;

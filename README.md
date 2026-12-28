@@ -4,7 +4,7 @@
 
 ## Launching from the front page
 
-The first screen is a compact **Create your token** card: upload image, name, symbol, paint and boosters, then **Connect → Sign → Launch**. The site opens no launch popups. Choosing and approving a wallet still happens in the wallet's own window.
+The first screen has a **Create your token** card that stays out of the way of the 3D scene: a side panel on desktop and landscape phones, a bottom dock on portrait screens. It can be expanded (**More**), shrunk (**Less**) or hidden (**✕**), and the camera refits the scene to the space left free. It covers: upload image, name, symbol, paint and boosters, then **Connect → Sign → Launch**. The site opens no launch popups. Choosing and approving a wallet still happens in the wallet's own window.
 
 An uploaded image drives the 3D mascot and is pinned to **public IPFS** through Pinata. Its link is written on-chain as the token logo, so there is nothing to paste.
 
@@ -38,6 +38,7 @@ To open the site inside Telegram, host it over HTTPS, create a bot with @BotFath
 
 The mascot speaks with the most natural English voice your device offers (browser speech synthesis), so it sounds different from device to device. Browsers stay silent until the first tap.
 
+- **Neon arena** (`src/scene/arena.ts`): aurora sky, holographic floor, portal rings, orbiting token coins, particle vortex, light pylons, a ticker ribbon and gates along the flight. It follows your paint, symbol and image, and a tap sends a shockwave.
 - **2D to 3D badge**: the logo is traced once as vector paths (`src/brand/logo.ts`) and used for both the flat SVG and the extruded 3D model.
 - **Live mascot**: blinks, winks, bobs and follows your pointer.
 - **Icon upload**: your image becomes a 3D icon and replaces the house logo and mascot. It is pinned to public IPFS and is not part of share links.

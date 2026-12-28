@@ -17,14 +17,14 @@ import { createScene, type SceneHandle } from "./scene/createScene";
 
 /* Sky at each chapter: [zenith, horizon] */
 const SKY = [
-  ["#1b272c", "#27433f"],
-  ["#1b272c", "#23524a"],
-  ["#1d3035", "#2c6e5d"],
-  ["#173036", "#3b8a70"],
-  ["#102329", "#1d5a50"],
-  ["#0b181d", "#143b38"],
-  ["#081115", "#10292a"],
-  ["#0a1417", "#1f4a33"],
+  ["#07071c", "#1a1747"],
+  ["#090a24", "#16345a"],
+  ["#141240", "#3b2a78"],
+  ["#1a1650", "#2c5f8f"],
+  ["#10143c", "#1d4a68"],
+  ["#090d28", "#152c4c"],
+  ["#050718", "#0e1a35"],
+  ["#060a1c", "#1b2f4a"],
 ].map((pair) => pair.map((c) => new Color(c)));
 
 const ALTITUDE = track([[0, 0], [1.7, 0], [2, 1], [3, 12], [4, 100], [5, 2000], [6, 180000], [7, 384400]]);
@@ -89,6 +89,8 @@ export default function App() {
     }
   });
   const [passport, setPassport] = useState(false);
+  const [summon, setSummon] = useState(0);
+  const frame = useRef({ x: 0, y: 64, w: window.innerWidth, h: window.innerHeight - 64 });
   const bubble = useRef<HTMLDivElement>(null);
   const voiceOn = useRef(voice);
   voiceOn.current = voice;
@@ -158,6 +160,7 @@ export default function App() {
     try {
       scene.current = createScene(canvas.current!, {
         chapter: s.chapter,
+        frame: () => frame.current,
         onFrame,
         calm,
         bubble: bubble.current,
@@ -179,6 +182,46 @@ export default function App() {
       scene.current?.dispose();
       scene.current = null;
       s.dispose();
+    };
+  }, []);
+
+  // Where the create card sits decides where the 3D hero is drawn
+  useEffect(() => {
+    const card = document.getElementById("create-card")!;
+    const measure = () => {
+      // offsets ignore the reveal transforms and the current scroll position
+      let x = 0;
+      let y = 0;
+      for (let n: HTMLElement | null = card; n; n = n.offsetParent as HTMLElement | null) {
+        x += n.offsetLeft;
+        y += n.offsetTop;
+      }
+      const W = document.documentElement.clientWidth;
+      const H = window.innerHeight;
+      const mini = card.dataset.view === "mini";
+      const top = H < 500 ? 56 : 72;
+      // A side panel on wide or landscape screens, a bottom dock otherwise
+      frame.current = mini
+        ? { x: 0, y: top, w: W, h: H - top - 80 }
+        : card.offsetWidth < W * 0.6
+          ? { x: 0, y: top, w: x, h: H - top - 8 }
+          : { x: 0, y: top - 8, w: W, h: Math.max(150, y - top + 8) };
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(card);
+    ro.observe(content.current!);
+    const view = new MutationObserver(() => {
+      measure();
+      // Lets the scroll reveals re-measure the card
+      window.dispatchEvent(new Event("resize"));
+    });
+    view.observe(card, { attributes: true, attributeFilter: ["data-view"] });
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      ro.disconnect();
+      view.disconnect();
+      window.removeEventListener("resize", measure);
     };
   }, []);
 
@@ -239,7 +282,10 @@ export default function App() {
   useEffect(() => storeIcon(own.icon), [own.icon]);
   useEffect(() => setReady(true), []);
 
-  const go = (c: number) => scroll.current?.glide(c, 1400);
+  const go = (c: number) => {
+    if (c === 0) setSummon((n) => n + 1);
+    return scroll.current?.glide(c, 1400);
+  };
 
   const ride = useCallback(async () => {
     const s = scroll.current;
@@ -423,8 +469,9 @@ export default function App() {
       )}
 
       <main ref={content} className="pointer-events-none relative z-20 overflow-x-clip">
-        <section data-chapter className="chapter !pt-20 !pb-3 lg:items-end lg:justify-center lg:!pb-4 lg:pr-44">
+        <section data-chapter className="chapter hero-chapter items-center px-2.5 pt-20 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-2.5 lg:items-end lg:justify-center lg:pb-4 lg:pl-4 lg:pr-36">
           <Builder
+            summon={summon}
             value={own}
             record={record && record.name === own.name.trim() && record.ticker === own.ticker ? record : null}
             onChange={(l) => {
@@ -445,7 +492,7 @@ export default function App() {
         <section data-chapter className="chapter lg:justify-center lg:pb-28">
           <div className="relative isolate">
           <span aria-hidden data-fx="fade" className="scrim" />
-          <h2 className="max-w-[9ch] font-display text-[clamp(3rem,7vw,7.25rem)] leading-[0.95] text-sun [text-shadow:0_3px_0_#10191d,0_0_24px_rgba(16,25,29,.7)]">
+          <h2 className="max-w-[9ch] font-display text-[clamp(3rem,7vw,7.25rem)] leading-[0.95] text-sun [text-shadow:0_3px_0_#0b0e22,0_0_32px_rgba(123,92,255,.7)]">
             <Words text="Your coin comes alive" />
           </h2>
           <p data-fx="rise" className="mt-5 max-w-[27rem] text-lg leading-relaxed sm:mt-7 sm:text-xl">
@@ -542,7 +589,7 @@ export default function App() {
                 />
               </label>
             )}
-            <p data-fx="rise" className="mt-5 max-w-sm text-sm leading-relaxed">
+            <p data-fx="rise" className="mt-5 max-w-sm text-sm leading-relaxed [text-shadow:0_1px_3px_#0b0e22,0_0_12px_#0b0e22]">
               Launching creates a real token on BNB Chain and cannot be undone. None of this is financial advice.
             </p>
             <Profile token={active} record={matches} live={live} className="mt-8 hidden self-end lg:absolute lg:top-28 lg:right-40 lg:mt-0 lg:block" />
