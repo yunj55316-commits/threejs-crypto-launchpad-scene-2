@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { money, percent, type Candle, type Coin } from "./data";
 
-export type Mode = "chart" | "galaxy";
+export type Mode = "chart" | "curve" | "galaxy";
 export type Hover =
   | { kind: "candle"; candle: Candle; x: number; y: number }
   | { kind: "coin"; coin: Coin; x: number; y: number }
@@ -18,6 +18,8 @@ export type MarketScene = {
   setCandles: (candles: Candle[], animate: boolean) => void;
   setMode: (mode: Mode) => void;
   resetView: () => void;
+  /** A trade flying into the scene. `own` adds fireworks for the visitor's own trade. */
+  pulse: (buy: boolean, strength: number, own?: boolean) => void;
   dispose: () => void;
 };
 
@@ -190,7 +192,8 @@ export function createMarketScene(
   title.sprite.position.set(0, BASE + H + 1.55, 0);
   const empty = label(12, 1.5, 1024, 128);
   empty.sprite.position.set(0, BASE + H / 2, 0.5);
-  chart.add(lastTag.sprite, title.sprite, empty.sprite);
+  chart.add(lastTag.sprite, empty.sprite);
+  scene.add(title.sprite);
 
   let candles: Candle[] = [];
   let grow = 1;
@@ -272,6 +275,140 @@ export function createMarketScene(
       });
     }
     drawCandles();
+  }
+
+  /* ---------- Bonding curve in 3D ---------- */
+  const curveStage = new THREE.Group();
+  curveStage.visible = false;
+  scene.add(curveStage);
+  // A curve sells 5/7 of the supply, so its price rises from 1x to 12.25x
+  const curveAt = (f: number) => {
+    const price = 1 / Math.pow(1 - (5 / 7) * f, 2);
+    return new THREE.Vector3(-W / 2 + f * W, BASE + ((price - 1) / 11.25) * H, 0);
+  };
+  class Arc extends THREE.Curve<THREE.Vector3> {
+    constructor(
+      private from: number,
+      private to: number,
+    ) {
+      super();
+    }
+    getPoint(t: number, target = new THREE.Vector3()) {
+      return target.copy(curveAt(this.from + (this.to - this.from) * t));
+    }
+  }
+  const soldTube = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshStandardMaterial({ color: "#bfe23c", emissive: "#6f8a12", roughness: 0.25, metalness: 0.3 }),
+  );
+  const leftTube = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshStandardMaterial({ color: "#5a4bd0", emissive: "#241a70", transparent: true, opacity: 0.7 }),
+  );
+  const PILLARS = 40;
+  const pillars = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), PILLARS);
+  pillars.frustumCulled = false;
+  const marker = new THREE.Group();
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshStandardMaterial({ color: "#ffc42b", emissive: "#a86b00", metalness: 0.5, roughness: 0.2 }));
+  const orbit = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.05, 8, 48), new THREE.MeshBasicMaterial({ color: "#ffffff" }));
+  marker.add(gem, orbit);
+  const markerTag = label(7, 1.75, 640, 160);
+  const startTag = label(4, 1);
+  startTag.sprite.position.set(-W / 2 + 1, BASE - 1, 0.5);
+  startTag.write([{ text: "Launch 1x", color: "#9aa0d8", size: 52 }]);
+  const endTag = label(6, 1.5);
+  endTag.sprite.position.set(W / 2 - 1, BASE + H + 0.3, 0.5);
+  endTag.write([{ text: "PancakeSwap 12x", color: "#ffc42b", size: 52 }]);
+  curveStage.add(soldTube, leftTube, pillars, marker, markerTag.sprite, startTag.sprite, endTag.sprite);
+
+  let drawn = -1;
+  let sold = 0;
+  function drawCurve(coin: Coin) {
+    // Share of the curve's tokens already sold, from the share of the goal raised
+    const f = coin.graduated ? 1 : (1 - 1 / (1 + 2.5 * coin.progress)) / (5 / 7);
+    markerTag.write([
+      { text: coin.graduated ? "Graduated" : `${(coin.progress * 100).toFixed(1)}% of goal raised`, color: "#ffffff", size: 56 },
+      { text: coin.graduated ? "Trading on PancakeSwap" : `${+coin.raised.toFixed(3)} / ${+coin.goal.toFixed(2)} ${coin.quoteSymbol}`, color: "#ffc42b", size: 46 },
+    ]);
+    if (Math.abs(f - drawn) < 1e-5) return;
+    drawn = sold = f;
+    soldTube.geometry.dispose();
+    leftTube.geometry.dispose();
+    soldTube.visible = f > 0.001;
+    leftTube.visible = f < 0.999;
+    soldTube.geometry = new THREE.TubeGeometry(new Arc(0, Math.max(0.001, f)), 90, 0.2, 12);
+    leftTube.geometry = new THREE.TubeGeometry(new Arc(Math.min(0.999, f), 1), 90, 0.11, 8);
+    for (let i = 0; i < PILLARS; i++) {
+      const at = (i + 0.5) / PILLARS;
+      const p = curveAt(at);
+      put(pillars, i, p.x, (p.y + 0.1) / 2, (W / PILLARS) * 0.6, p.y - 0.1, 0.3, -0.35);
+      pillars.setColorAt(i, at <= f ? UP : new THREE.Color("#2b2f72"));
+    }
+    pillars.instanceMatrix.needsUpdate = true;
+    pillars.instanceColor!.needsUpdate = true;
+  }
+
+  /* ---------- Trades flying in ---------- */
+  const orbGeo = new THREE.IcosahedronGeometry(1, 1);
+  const orbs = Array.from({ length: 70 }, () => {
+    const mesh = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ transparent: true }));
+    mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, from: new THREE.Vector3(), to: new THREE.Vector3(), t: 1, size: 0.3, speed: 1, lift: 0 };
+  });
+  let nextOrb = 0;
+  const shock = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 64), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }));
+  scene.add(shock);
+  let shockT = 1;
+  const target = () =>
+    mode === "curve" ? curveAt(sold) : candles.length ? new THREE.Vector3(xOf(candles.length - 1), yOf(candles[candles.length - 1].c), 0.5) : new THREE.Vector3(0, BASE + H / 2, 0.5);
+
+  function throwOrb(from: THREE.Vector3, to: THREE.Vector3, color: THREE.Color | string, size: number, speed: number, lift: number) {
+    const o = orbs[nextOrb++ % orbs.length];
+    o.from.copy(from);
+    o.to.copy(to);
+    o.mesh.material.color.set(color);
+    Object.assign(o, { t: 0, size, speed, lift });
+  }
+
+  function pulse(buy: boolean, strength: number, own = false) {
+    if (mode === "galaxy") return;
+    const to = target();
+    const tone = buy ? UP : DOWN;
+    const size = 0.18 + Math.min(0.5, strength);
+    // Buys rise from the floor, sells drop from above
+    throwOrb(new THREE.Vector3((Math.random() - 0.5) * W, buy ? -1 : BASE + H + 4, 5), to, tone, size, 0.9, 2);
+    shock.position.copy(to);
+    shock.material.color.copy(tone);
+    shockT = 0;
+    if (own && !opts.calm)
+      for (let i = 0; i < 50; i++) {
+        const out = new THREE.Vector3().randomDirection().multiplyScalar(3 + Math.random() * 5).add(to);
+        throwOrb(to, out, ["#bfe23c", "#ffc42b", "#ff9fc4", "#7b5cff"][i % 4], 0.12 + Math.random() * 0.14, 0.5 + Math.random() * 0.5, 1);
+      }
+  }
+
+  function animateTrades(dt: number, clock: number) {
+    for (const o of orbs) {
+      o.mesh.visible = o.t < 1;
+      if (o.t >= 1) continue;
+      o.t = Math.min(1, o.t + dt * o.speed);
+      o.mesh.position.lerpVectors(o.from, o.to, o.t);
+      o.mesh.position.y += Math.sin(o.t * Math.PI) * o.lift;
+      o.mesh.scale.setScalar(o.size);
+      o.mesh.material.opacity = 1 - o.t * o.t * 0.7;
+    }
+    shockT = Math.min(1, shockT + dt * 0.8);
+    shock.scale.setScalar(0.4 + shockT * 3.5);
+    shock.material.opacity = (1 - shockT) * 0.9;
+    if (mode === "curve") {
+      marker.position.lerp(curveAt(sold), 1 - Math.exp(-dt * 5));
+      markerTag.sprite.position.set(THREE.MathUtils.clamp(marker.position.x, -W / 2 + 3, W / 2 - 3), marker.position.y + 2.1, 0.8);
+      if (!opts.calm) {
+        gem.rotation.y = clock * 1.6;
+        orbit.rotation.set(clock * 0.9, clock * 0.6, 0);
+      }
+    }
   }
 
   /* ---------- Coins ---------- */
@@ -412,12 +549,13 @@ export function createMarketScene(
   function place(s: Slot, rank: number, count: number, t: number) {
     const picked = s.address === selected;
     let size = 0.7;
-    if (mode === "chart") {
+    if (mode !== "galaxy") {
       if (picked) {
         // Beside the chart on wide screens, above it on phones
         if (narrow) goal.set(0, BASE + H + 4.1, 0.5);
         else goal.set(-W / 2 - 2.6, BASE + H - 0.4, 1);
-        size = 1.35;
+        // Phones have no room above the chart, and its title already names the coin
+        size = narrow ? 0 : 1.35;
       } else {
         // A slow carousel in front of the chart
         const a = (rank / Math.max(10, count)) * Math.PI * 2 + (opts.calm ? 0 : t * 0.045);
@@ -554,6 +692,11 @@ export function createMarketScene(
       drawCandles();
     }
     chart.visible = mode === "chart";
+    const chosen = coins.find((c) => c.address === selected);
+    curveStage.visible = mode === "curve" && !!chosen;
+    if (curveStage.visible) drawCurve(chosen!);
+    title.sprite.visible = mode !== "galaxy";
+    animateTrades(dt, clock);
 
     const ordered = coins.filter((c) => mode === "galaxy" || c.address !== selected);
     for (const s of pool) {
@@ -567,7 +710,7 @@ export function createMarketScene(
       s.spin.rotation.y = opts.calm ? 0 : Math.sin(clock * 0.9 + s.phase) * 0.55;
       s.ring.scale.setScalar(s.address === selected ? 1.08 + Math.sin(clock * 3) * 0.04 : 1);
       // The picked coin's caption would repeat the chart title
-      s.tag.sprite.visible = !(mode === "chart" && s.address === selected) && s.size > 0.3;
+      s.tag.sprite.visible = !(mode !== "galaxy" && s.address === selected) && s.size > 0.3;
     }
     if (!opts.calm) {
       starField.rotation.y += dt * 0.006;
@@ -578,7 +721,7 @@ export function createMarketScene(
     const free = opts.frame();
     const rect = canvas.getBoundingClientRect();
     narrow = free.w < 560;
-    const [bw, bh, cy] = mode === "chart" ? [narrow ? W + 6.4 : W + 9.5, 14.2, 5] : [26, 16, 4.4];
+    const [bw, bh, cy] = mode !== "galaxy" ? [narrow ? W + 6.4 : W + 9.5, 14.2, 5] : [26, 16, 4.4];
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const fw = Math.max(120, free.w);
     const fh = Math.max(120, free.h);
@@ -600,6 +743,7 @@ export function createMarketScene(
   drawCandles();
 
   return {
+    pulse,
     setCoins(next) {
       coins = next;
       assign();

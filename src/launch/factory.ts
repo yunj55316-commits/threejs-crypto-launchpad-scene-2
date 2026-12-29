@@ -36,7 +36,39 @@ export type LaunchOptions = {
   logo: string;
   description: string;
   telegram: string;
+  /** Optional BNB (in wei) to buy your own token with, in the same transaction as the launch. */
+  firstBuy?: bigint;
 };
+
+/** Genius.fun's launch-and-buy router, from the same manifest as the factory. */
+export const ROUTER: Address = "0x070E71483E07B219b0509193A885E514fE4AA33e";
+export const MAX_FIRST_BUY = parseEther("5");
+
+const launchParams = factoryAbi.find((x) => x.type === "function" && x.name === "launchConfigurable")! as Extract<
+  (typeof factoryAbi)[number],
+  { type: "function"; name: "launchConfigurable" }
+>;
+const routerAbi = [
+  {
+    type: "function",
+    name: "launchConfigurableAndBuy",
+    stateMutability: "payable",
+    inputs: [
+      launchParams.inputs[0],
+      { name: "expectedCommitment", type: "bytes32" },
+      { name: "quoteIn", type: "uint256" },
+      { name: "minTokenOut", type: "uint256" },
+      { name: "deadline", type: "uint256" },
+    ],
+    outputs: [{ name: "token", type: "address" }],
+  },
+] as const;
+
+/** Tokens a first buy gets from a new BNB curve: 0.5% platform fee plus the creator fee, no launch-window fee. */
+export function firstBuyTokens(amount: bigint, feeBps: number) {
+  const net = (amount * BigInt(10_000 - 50 - feeBps)) / 10_000n;
+  return (net * BigInt(ECONOMICS.supply) * 10n ** 18n) / (parseEther(String(ECONOMICS.phantom)) + net);
+}
 
 export type LaunchRecord = { address: Address; name: string; ticker: string; hash?: Hash };
 
@@ -79,6 +111,9 @@ export async function prepareLaunch(account: Address, name: string, symbol: stri
 
   if (findWarnings(name, symbol).length) throw new Error("That name or symbol imitates a well-known coin. Pick an original one.");
 
+  const firstBuy = o.firstBuy ?? 0n;
+  if (firstBuy < 0n || firstBuy > MAX_FIRST_BUY) throw new Error(`The first buy can be at most ${formatEther(MAX_FIRST_BUY)} BNB.`);
+
   const read = { address: FACTORY, abi: factoryAbi } as const;
   const [enabled, fee, balance] = await Promise.all([
     client.readContract({ ...read, functionName: "launchEnabled" }),
@@ -87,17 +122,35 @@ export async function prepareLaunch(account: Address, name: string, symbol: stri
   ]);
   if (!enabled) throw new Error("Launches are switched off right now.");
   if (fee > MAX_LAUNCH_FEE) throw new Error(`The launch fee is unexpectedly high (${formatEther(fee)} BNB). Not signing.`);
-  if (balance <= fee) throw new Error(`You need more than ${formatEther(fee)} BNB plus gas. This wallet has ${formatEther(balance)} BNB.`);
+  const value = fee + firstBuy;
+  if (balance <= value) throw new Error(`You need more than ${formatEther(value)} BNB plus gas. This wallet has ${formatEther(balance)} BNB.`);
 
   const p = params(account, name, symbol, o);
   const [token, , commitment] = await client.readContract({ ...read, functionName: "previewConfigurableLaunch", args: [p, account] });
-  const call = { ...read, functionName: "launchConfigurable", args: [p, commitment], value: fee, account } as const;
-  await client.simulateContract(call);
-  const [estimate, gasPrice] = await Promise.all([client.estimateContractGas(call), client.getGasPrice()]);
+  // The first buy refuses to fill more than 3% below the opening-price maths
+  const call = firstBuy
+    ? ({
+        address: ROUTER,
+        abi: routerAbi,
+        functionName: "launchConfigurableAndBuy",
+        args: [p, commitment, firstBuy, (firstBuyTokens(firstBuy, o.feeBps) * 97n) / 100n, BigInt(Math.floor(Date.now() / 1000) + 900)],
+        value,
+        account,
+      } as const)
+    : ({ ...read, functionName: "launchConfigurable", args: [p, commitment], value, account } as const);
+  await client.simulateContract(call as never);
+  const [estimate, gasPrice] = await Promise.all([client.estimateContractGas(call as never), client.getGasPrice()]);
   const gas = (estimate * 12n) / 10n;
-  if (balance < fee + gas * gasPrice) throw new Error("Not enough BNB to cover the launch fee and gas.");
+  if (balance < value + gas * gasPrice) throw new Error("Not enough BNB to cover the launch fee, first buy and gas.");
 
-  return { call: { ...call, gas }, token, fee: formatEther(fee), gasCost: Number(formatEther(estimate * gasPrice)).toFixed(5) };
+  return {
+    call: { ...call, gas },
+    token,
+    name: p.name,
+    symbol: p.symbol,
+    fee: formatEther(fee),
+    gasCost: Number(formatEther(estimate * gasPrice)).toFixed(5),
+  };
 }
 
 export type Prepared = Awaited<ReturnType<typeof prepareLaunch>>;
@@ -109,8 +162,8 @@ export async function sendLaunch(provider: EIP1193Provider, prepared: Prepared):
   const [active] = await wallet.getAddresses();
   if (active && getAddress(active) !== getAddress(prepared.call.account))
     throw new Error("Your wallet switched accounts. Review the launch again.");
-  await client.simulateContract(prepared.call);
-  return wallet.writeContract(prepared.call);
+  await client.simulateContract(prepared.call as never);
+  return wallet.writeContract(prepared.call as never);
 }
 
 /** Waits for the chain, then reads the new token from the factory's own event. */

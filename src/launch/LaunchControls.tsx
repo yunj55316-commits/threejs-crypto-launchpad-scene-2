@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getAddress, type Hash } from "viem";
+import { formatUnits, getAddress, parseEther, type Hash } from "viem";
 import { isTelegramLink, TELEGRAM_URL } from "../config";
 import type { Launch } from "../lib/launch";
 import type { PinnedLogo } from "../lib/usePinnedLogo";
@@ -8,6 +8,7 @@ import { FACTORY } from "./chain";
 import {
   confirmLaunch,
   ECONOMICS,
+  firstBuyTokens,
   LaunchFailed,
   pendingLaunch,
   prepareLaunch,
@@ -17,6 +18,15 @@ import {
 } from "./factory";
 
 const FEES = [0, 50, 100, 200];
+const FIRST_BUYS = ["", "0.05", "0.1", "0.5"];
+
+const toWei = (s: string) => {
+  try {
+    return /^\d*\.?\d{0,18}$/.test(s) && Number(s) > 0 ? parseEther(s) : 0n;
+  } catch {
+    return 0n;
+  }
+};
 const field =
   "mt-1 block w-full rounded-lg border border-white/20 bg-white/10 px-2 py-1 text-base font-normal text-white outline-none focus:border-sun";
 const link = "font-semibold underline underline-offset-4";
@@ -49,6 +59,8 @@ export function LaunchControls({
   const [pending, setPending] = useState(pendingLaunch.get);
   const [feeBps, setFeeBps] = useState(100);
   const [description, setDescription] = useState("");
+  const [firstBuy, setFirstBuy] = useState("");
+  const buyWei = toWei(firstBuy);
   const [telegram, setTelegram] = useState(isTelegramLink(TELEGRAM_URL) ? TELEGRAM_URL : "");
   const [busy, setBusy] = useState<"" | "check" | "sign" | "wait">("");
   const [error, setError] = useState("");
@@ -92,10 +104,11 @@ export function LaunchControls({
         logo: skip ? "" : logo.url,
         description: description.trim(),
         telegram: telegram.trim(),
+        firstBuy: buyWei,
       });
       setBusy("sign");
       const hash = await sendLaunch(walletProvider, prepared);
-      const job = { hash, name: prepared.call.args[0].name, ticker: prepared.call.args[0].symbol };
+      const job = { hash, name: prepared.name, ticker: prepared.symbol };
       pendingLaunch.set(job);
       setPending(job);
       await wait(job);
@@ -151,8 +164,8 @@ export function LaunchControls({
         <p className="text-base font-bold">${record.ticker} is live on BNB Chain</p>
         <p className="font-mono text-xs break-all">{record.address}</p>
         <p className="mt-2 flex flex-wrap gap-4">
-          <a className={link} href={`https://genius.fun/token/${record.address}`} target="_blank" rel="noreferrer">
-            Trade it
+          <a className={link} href={`#market/${record.address}`}>
+            Buy, sell and chart
           </a>
           <a className={link} href={`https://bscscan.com/token/${record.address}`} target="_blank" rel="noreferrer">
             BscScan
@@ -167,6 +180,43 @@ export function LaunchControls({
 
   return (
     <div className="mt-2.5">
+      <div className={compact ? "hidden" : "mb-1.5"}>
+        <label className="flex items-center gap-2 text-xs font-bold" htmlFor="first-buy">
+          Your first buy, BNB
+          <input
+            id="first-buy"
+            inputMode="decimal"
+            placeholder="0"
+            value={firstBuy}
+            disabled={!!busy}
+            onChange={(e) => {
+              const v = e.target.value.replace(",", ".");
+              if (/^\d*\.?\d{0,18}$/.test(v)) setFirstBuy(v);
+            }}
+            className="min-w-0 flex-1 rounded-lg border border-white/20 bg-white/10 px-2 py-1 text-sm outline-none focus:border-sun"
+          />
+        </label>
+        <div className="mt-1 grid grid-cols-4 gap-1">
+          {FIRST_BUYS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              disabled={!!busy}
+              aria-pressed={firstBuy === v}
+              onClick={() => setFirstBuy(v)}
+              className={`rounded-lg py-0.5 text-xs font-semibold ${firstBuy === v ? "bg-sun text-ink" : "bg-white/10 hover:bg-white/20"}`}
+            >
+              {v || "None"}
+            </button>
+          ))}
+        </div>
+        {buyWei > 0n && (
+          <p className="mt-1 text-[0.7rem] text-white/70">
+            About {Math.round(Number(formatUnits(firstBuyTokens(buyWei, feeBps), 18))).toLocaleString("en-US")} tokens, bought in the launch transaction.
+          </p>
+        )}
+      </div>
+
       <details className={`rounded-xl bg-white/5 px-3 py-1.5 ${compact ? "hidden" : ""}`}>
         <summary className="cursor-pointer text-xs font-bold">More options · {feeBps / 100}% creator fee</summary>
         <fieldset className="max-h-[30svh] overflow-y-auto overscroll-contain px-0.5 pt-2 pb-1" disabled={!!busy} data-lenis-prevent>
@@ -247,7 +297,7 @@ export function LaunchControls({
                 ? logo.status === "pinning"
                   ? "Pinning your logo…"
                   : "Logo not pinned"
-                : `Launch ${value.ticker ? `$${value.ticker}` : "token"}`}
+                : `${buyWei > 0n ? `Buy ${firstBuy} BNB + launch` : "Launch"} ${value.ticker ? `$${value.ticker}` : "token"}`}
         </button>
       )}
       {alert}

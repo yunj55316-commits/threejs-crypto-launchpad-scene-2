@@ -26,6 +26,10 @@ export type Token = {
   symbol: string;
   logo?: string;
   description?: string;
+  /** The wallet that launched it */
+  creator?: Address;
+  /** https links the creator set at launch: [label, url] */
+  links: [string, string][];
   quote: Address;
   quoteSymbol: string;
   quoteDecimals: number;
@@ -141,7 +145,7 @@ export const webUrl = (url?: string) => {
 };
 
 /** Name, symbol, logo and terms are set at launch, so they are read once. */
-type Fixed = Pick<Token, "name" | "symbol" | "logo" | "description" | "quote" | "launchedAt"> & { goal: bigint };
+type Fixed = Pick<Token, "name" | "symbol" | "logo" | "description" | "creator" | "links" | "quote" | "launchedAt"> & { goal: bigint };
 const details = new Map<Address, Fixed>();
 const BATCH = 16_384;
 
@@ -167,12 +171,15 @@ async function readDetails(list: Address[]) {
     const [name, symbol, info, goal, quote, at] = r.slice(i * PER, i * PER + PER).map((x) => (x.status === "success" ? x.result : undefined));
     // A failed read is retried on the next refresh
     if (name === undefined || symbol === undefined || goal === undefined || !quote) return;
-    const meta = info as readonly [Address, string, string, unknown] | undefined;
+    const meta = info as readonly [Address, string, string, Record<string, string>] | undefined;
     details.set(address, {
       name: String(name).slice(0, 64),
       symbol: String(symbol).slice(0, 16),
       logo: webUrl(meta?.[1]),
       description: meta?.[2]?.slice(0, 280),
+      creator: meta?.[0],
+      // Creator-supplied text: only plain https links are ever turned into links
+      links: Object.entries(meta?.[3] ?? {}).filter((e): e is [string, string] => /^https:\/\/[^\s"<>]+$/.test(e[1])),
       quote: quote as Address,
       goal: goal as bigint,
       launchedAt: Number(at ?? 0n),
@@ -287,7 +294,10 @@ export async function recentLaunches(): Promise<Address[]> {
   return [...foundation.map((l) => l.args.token!), ...configurable.map((l) => `0x${l.topics[1].slice(-40)}` as Address)];
 }
 
-export type Trade = { time: number; price: number; volume: number; buy: boolean };
+export type Trade = { id: string; hash: string; who: Address; time: number; price: number; volume: number; tokens: number; buy: boolean };
+
+/** The chart and the live trade feed ask for the same events, so answers are shared briefly. */
+const tradeCache = new Map<string, { at: number; value: Promise<Trade[]> }>();
 
 const buy = parseAbiItem(
   "event CurveBuy(address indexed buyer, address indexed recipient, uint256 quoteIn, uint256 tokensOut, uint256 fee, uint256 tax)",
@@ -297,7 +307,16 @@ const sell = parseAbiItem(
 );
 
 /** Trades on a bonding curve over the recent log window, oldest first. */
-export async function curveTrades(t: Token): Promise<Trade[]> {
+export function curveTrades(t: Token): Promise<Trade[]> {
+  const hit = tradeCache.get(t.curve);
+  if (hit && Date.now() - hit.at < 6_000) return hit.value;
+  const value = readTrades(t);
+  tradeCache.set(t.curve, { at: Date.now(), value });
+  value.catch(() => tradeCache.delete(t.curve));
+  return value;
+}
+
+async function readTrades(t: Token): Promise<Trade[]> {
   const head = await client.getBlock();
   const from = head.number - WINDOW;
   const [logs, first] = await Promise.all([
@@ -309,11 +328,15 @@ export async function curveTrades(t: Token): Promise<Trade[]> {
   const q = (v: bigint) => Number(formatUnits(v, t.quoteDecimals));
   return logs
     .map((l) => {
-      const a = l.args as { quoteIn?: bigint; tokensOut?: bigint; tokensIn?: bigint; quoteOut?: bigint; fee: bigint; tax: bigint };
+      const a = l.args as { recipient: Address; seller?: Address; quoteIn?: bigint; tokensOut?: bigint; tokensIn?: bigint; quoteOut?: bigint; fee: bigint; tax: bigint };
       const isBuy = l.eventName === "CurveBuy";
       const volume = q(isBuy ? a.quoteIn! - a.fee - a.tax : a.quoteOut! + a.fee + a.tax);
       const tokens = Number(formatUnits(isBuy ? a.tokensOut! : a.tokensIn!, 18));
       return {
+        id: `${l.transactionHash}:${l.logIndex}`,
+        hash: l.transactionHash!,
+        who: isBuy ? a.recipient : a.seller!,
+        tokens,
         time: Number(head.timestamp) - Number(head.number - l.blockNumber!) * perBlock,
         price: tokens ? volume / tokens : 0,
         volume,

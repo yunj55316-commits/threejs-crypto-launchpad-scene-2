@@ -12,6 +12,10 @@ An uploaded image drives the 3D mascot and is pinned to **public IPFS** through 
 
 Open it with **📈 Market** in the header, **Trending in 3D** on the story page, or link straight to it with `#market` (one token: `#market/0x…`).
 
+- **Buy and sell in the app** while a token is on its bonding curve: live quote, price impact, fee and anti-sniper warning, slippage limit, exact-amount approvals and a simulation before your wallet signs. After graduation the panel links to Genius.fun and PancakeSwap.
+- **Token profiles**: Buy / Sell, Live trades (with each trader's wallet) and Profile (stats, socials, creator). Tap the creator to see their other listed launches.
+- **Mine**: your BNB, holdings and launches among the listed tokens.
+- **Curve view**: the bonding curve in 3D with a marker for how far the token has come. Live trades fly into the chart or curve, and your own trades set off fireworks.
 - **Chart view**: 3D candlesticks with volume and a trend line, 1m to 1d, hover for open, high, low, close and volume, with a ring of coins around the stage.
 - **Galaxy view**: every listed coin in 3D, sized by 24h volume (or curve progress), ringed green or red by 24h change.
 - **Lists**: Trending, New, Graduating and Tracked, plus search. Paste a contract address to track it.
@@ -29,6 +33,12 @@ Open it with **📈 Market** in the header, **Trending in 3D** on the story page
 | Candles on the bonding curve | On-chain trade events, about the last hour |
 
 **Limits.** The free public node keeps about an hour of events, so the app cannot list every past launch. It combines new launches, searches, your tracked addresses and a snapshot in `src/market/seed.json` (the most active of the 22,624 launches made up to the day it was built). The snapshot goes stale; a complete live list needs your own indexer or a paid archive node. The free GeckoTerminal tier allows about 30 requests a minute, so charts can pause briefly.
+
+## Buying at launch
+
+Enter **Your first buy, BNB** on the create card to launch and buy in one transaction, through Genius.fun's launch-and-buy router (`0x070E71483E07B219b0509193A885E514fE4AA33e`). It is capped at 5 BNB and reverts if it would fill more than 3% below the opening-price maths.
+
+Trading code is in `src/trade/`. Quotes and calldata were checked with read-only simulations against BNB Chain; no real funds were spent, so try a small amount first.
 
 ## Setup
 

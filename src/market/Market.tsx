@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import type { Address } from "viem";
+import { getAddress, type Address } from "viem";
+import { amountText, TradePanel } from "../trade/TradePanel";
+import { usePortfolio } from "../trade/usePortfolio";
+import { useSession } from "../wallet/session";
+import { curveTrades, type Trade } from "./chain";
 import { discover, loadCandles, loadCoins, money, percent, TIMEFRAMES, toggleWatch, unique, watched, type Candle, type Coin, type Timeframe } from "./data";
 import { createMarketScene, type Hover, type MarketScene, type Mode } from "./scene";
 
@@ -8,6 +12,7 @@ const TABS = [
   { id: "new", label: "New" },
   { id: "soon", label: "Graduating" },
   { id: "watch", label: "Tracked" },
+  { id: "mine", label: "Mine" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -54,9 +59,15 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
   const [watch, setWatch] = useState<Address[]>(watched);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
-  const [panel, setPanel] = useState<"list" | "info">("list");
+  const [panel, setPanel] = useState<"list" | "info">(initial ? "info" : "list");
   const [noGl, setNoGl] = useState(false);
   const addresses = useRef<Address[]>([]);
+  const [creator, setCreator] = useState<Address | null>(null);
+  const [feed, setFeed] = useState<{ token: string; trades: Trade[] } | null>(null);
+  const { address: wallet, connected, connect } = useSession();
+  const account = connected && wallet ? getAddress(wallet) : undefined;
+  const { portfolio, refresh: refreshPortfolio } = usePortfolio(account, coins);
+  const held = (c: Coin) => portfolio?.held.get(c.address) ?? 0;
 
   const coin = coins.find((c) => c.address.toLowerCase() === selected?.toLowerCase()) ?? null;
 
@@ -65,12 +76,15 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     let l = coins.filter((c) => !q || c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q) || c.address.toLowerCase() === q);
+    if (creator) return l.filter((c) => c.creator === creator).sort((a, b) => b.launchedAt - a.launchedAt);
+    if (tab === "mine")
+      return l.filter((c) => held(c) > 0 || (!!account && c.creator === account)).sort((a, b) => held(b) * b.priceUsd - held(a) * a.priceUsd);
     if (tab === "new") l = [...l].sort((a, b) => b.launchedAt - a.launchedAt);
-    else if (tab === "soon") l = l.filter((c) => !c.graduated && c.progress > 0.001).sort((a, b) => b.progress - a.progress);
+    else if (tab === "soon") l = l.filter((c) => !c.graduated && c.progress > 0.001).sort((a, b) => Number(a.warnings.length > 0) - Number(b.warnings.length > 0) || b.progress - a.progress);
     else if (tab === "watch") l = l.filter((c) => watch.some((w) => w.toLowerCase() === c.address.toLowerCase()));
     else l = [...l].sort((a, b) => b.score - a.score);
     return l.slice(0, 60);
-  }, [coins, tab, query, watch]);
+  }, [coins, tab, query, watch, creator, portfolio, account]);
 
   const pick = (address: string) => {
     setSelected(address);
@@ -195,6 +209,48 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
     if (coin && !coin.graduated && !["1m", "5m", "15m"].includes(frame)) setFrame("1m");
   }, [coin?.address, coin?.graduated]);
 
+  // Live trades on the selected curve: they feed the list and fly into the 3D scene
+  useEffect(() => {
+    setFeed(null);
+    if (!coin || coin.graduated) return;
+    let stopped = false;
+    let timer = 0;
+    let seen: Set<string> | null = null;
+    const token = coin.address;
+    const beat = async () => {
+      try {
+        if (!document.hidden) {
+          const trades = await curveTrades(latest.current!);
+          if (stopped) return;
+          const fresh = seen ? trades.filter((t) => !seen!.has(t.id)) : trades.slice(-4);
+          fresh.slice(-8).forEach((t, i) => window.setTimeout(() => !stopped && scene.current?.pulse(t.buy, t.volume), i * 350));
+          seen = new Set(trades.map((t) => t.id));
+          setFeed({ token, trades: trades.slice(-40).reverse() });
+        }
+      } catch {
+        /* the public node is busy: try again */
+      }
+      if (!stopped) timer = window.setTimeout(beat, 8_000);
+    };
+    void beat();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [coin?.address, coin?.graduated]);
+
+  // After the visitor's own trade: fireworks, then fresh numbers
+  const traded = async (token: Coin, side: "buy" | "sell") => {
+    scene.current?.pulse(side === "buy", 0.5, true);
+    void refreshPortfolio();
+    try {
+      const [next] = await loadCoins([token.address]);
+      if (next) setCoins((old) => old.map((c) => (c.address === next.address ? next : c)));
+    } catch {
+      /* the regular refresh will catch up */
+    }
+  };
+
   const track = async (e: FormEvent) => {
     e.preventDefault();
     const q = query.trim();
@@ -236,6 +292,9 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
             <button type="button" aria-pressed={mode === "chart"} onClick={() => setMode("chart")} className={pill(mode === "chart")}>
               Chart
             </button>
+            <button type="button" aria-pressed={mode === "curve"} onClick={() => setMode("curve")} className={pill(mode === "curve")}>
+              Curve
+            </button>
             <button type="button" aria-pressed={mode === "galaxy"} onClick={() => setMode("galaxy")} className={pill(mode === "galaxy")}>
               Galaxy
             </button>
@@ -263,7 +322,10 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
               Track
             </button>
           </form>
-          <button ref={closer} type="button" onClick={onClose} aria-label="Close market" className={`${pill(false)} ml-auto sm:ml-0`}>
+          <button type="button" onClick={connect} className={`${pill(false)} ml-auto sm:ml-0`}>
+            {account ? short(account) : "Connect"}
+          </button>
+          <button ref={closer} type="button" onClick={onClose} aria-label="Close market" className={pill(false)}>
             ✕
           </button>
         </header>
@@ -277,7 +339,7 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
           {/* Token list */}
           <section
             aria-label="Tokens"
-            className={`panel pointer-events-auto order-3 flex min-h-0 flex-col p-2 max-lg:h-[38%] max-lg:landscape:h-auto max-lg:landscape:w-64 lg:order-1 lg:w-72 ${panel === "list" ? "" : "max-lg:hidden"}`}
+            className={`panel pointer-events-auto order-3 flex min-h-0 flex-col p-2 max-lg:h-[44%] max-lg:landscape:h-auto max-lg:landscape:w-64 lg:order-1 lg:w-72 ${panel === "list" ? "" : "max-lg:hidden"}`}
           >
             <div className="flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Sort tokens">
               {TABS.map((t) => (
@@ -289,6 +351,40 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
                 Details ›
               </button>
             </div>
+            {creator ? (
+              <div className="mb-1 rounded-xl bg-white/8 px-3 py-2 text-xs">
+                <p className="flex items-center justify-between font-bold">
+                  <span>Creator {short(creator)}</span>
+                  <button type="button" className="underline" onClick={() => setCreator(null)}>
+                    Close
+                  </button>
+                </p>
+                <p className="text-white/65">
+                  {list.length} listed here · {list.filter((c) => c.graduated).length} graduated ·{" "}
+                  <a className="underline" href={`https://bscscan.com/address/${creator}`} target="_blank" rel="noopener noreferrer">
+                    BscScan ↗
+                  </a>
+                </p>
+              </div>
+            ) : (
+              tab === "mine" && (
+                <div className="mb-1 rounded-xl bg-white/8 px-3 py-2 text-xs tabular-nums">
+                  {account ? (
+                    <>
+                      <p className="font-bold">Your profile · {short(account)}</p>
+                      <p className="text-white/65">
+                        {portfolio ? `${+portfolio.bnb.toFixed(4)} BNB · tokens ${money(coins.reduce((sum, c) => sum + held(c) * c.priceUsd, 0))}` : "Reading your wallet…"}
+                      </p>
+                      <p className="text-white/65">{coins.filter((c) => c.creator === account).length} launched by you (of the tokens listed here)</p>
+                    </>
+                  ) : (
+                    <button type="button" className="font-bold underline" onClick={connect}>
+                      Connect your wallet to see your profile
+                    </button>
+                  )}
+                </div>
+              )
+            )}
             <ol className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {list.map((c, i) => (
                 <li key={c.address}>
@@ -310,7 +406,7 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
                       </span>
                     </span>
                     <span className="text-right text-xs tabular-nums">
-                      <span className="block font-semibold">{money(c.marketCap)}</span>
+                      <span className="block font-semibold">{money(tab === "mine" && !creator && held(c) ? held(c) * c.priceUsd : c.marketCap)}</span>
                       {c.graduated ? (
                         <span className={tone(c.change24h)}>{c.priceUsd ? percent(c.change24h) : "graduated"}</span>
                       ) : (
@@ -324,7 +420,11 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
                 <li className="px-2 py-4 text-sm text-white/70">
                   {loading
                     ? "Reading the factories…"
-                    : tab === "watch"
+                    : creator
+                      ? "No other tokens from this creator are listed."
+                      : tab === "mine"
+                        ? "No holdings or launches found. Paste a contract address to add a token."
+                        : tab === "watch"
                       ? "Paste a contract address above, or star a token, to track it."
                       : query
                         ? "No match. Paste the full contract address and press Track."
@@ -339,16 +439,18 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
             <div ref={stage} className="relative min-h-0 flex-1">
               {noGl && <p className="absolute inset-0 grid place-items-center p-4 text-center">The 3D chart needs WebGL, which is off in this browser. The list and details still work.</p>}
             </div>
-            {mode === "chart" ? (
+            {mode !== "galaxy" ? (
               <div className="pointer-events-auto flex flex-col items-center gap-1">
-                <div className="flex max-w-full gap-1 overflow-x-auto" role="group" aria-label="Candle size">
+                <div className={`flex max-w-full gap-1 overflow-x-auto ${mode === "curve" ? "hidden" : ""}`} role="group" aria-label="Candle size">
                   {frames.map((f) => (
                     <button key={f.id} type="button" aria-pressed={frame === f.id} onClick={() => setFrame(f.id)} className={`${pill(frame === f.id)} !px-2.5 !py-1 !text-xs`}>
                       {f.id}
                     </button>
                   ))}
                 </div>
-                <p className="max-w-full rounded-full bg-ink/80 px-3 py-0.5 text-center text-xs text-white/70 [@media(max-height:500px)]:sr-only">{source}</p>
+                <p className="max-w-full rounded-full bg-ink/80 px-3 py-0.5 text-center text-xs text-white/70 [@media(max-height:500px)]:sr-only">
+                  {mode === "curve" ? "Every buy moves the gem up the curve. At the top the token moves to PancakeSwap." : source}
+                </p>
               </div>
             ) : (
               <p className="self-center rounded-full bg-ink/80 px-3 py-1 text-center text-xs text-white/75">
@@ -360,12 +462,29 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
           {/* Selected token */}
           <section
             aria-label="Token details"
-            className={`panel pointer-events-auto order-3 min-h-0 overflow-y-auto overscroll-contain p-3 max-lg:h-[38%] max-lg:landscape:h-auto max-lg:landscape:w-64 lg:w-72 ${panel === "info" ? "" : "max-lg:hidden"}`}
+            className={`panel pointer-events-auto order-3 min-h-0 overflow-y-auto overscroll-contain p-3 max-lg:h-[58%] max-lg:landscape:h-auto max-lg:landscape:w-64 lg:w-72 ${panel === "info" ? "" : "max-lg:hidden"}`}
           >
             <button type="button" onClick={() => setPanel("list")} className={`${pill(false)} mb-2 !text-xs lg:hidden`}>
               ‹ All tokens
             </button>
-            {coin ? <Details key={coin.address} coin={coin} watched={isWatched(coin.address)} onWatch={() => setWatch(toggleWatch(coin.address))} /> : <p className="text-sm text-white/70">Pick a token to see it here.</p>}
+            {coin ? (
+              <Details
+                key={coin.address}
+                coin={coin}
+                watched={isWatched(coin.address)}
+                onWatch={() => setWatch(toggleWatch(coin.address))}
+                held={held(coin)}
+                trades={feed?.token === coin.address ? feed.trades : null}
+                onTraded={(side) => void traded(coin, side)}
+                onCreator={(a) => {
+                  setCreator(a);
+                  setQuery("");
+                  setPanel("list");
+                }}
+              />
+            ) : (
+              <p className="text-sm text-white/70">Pick a token to see it here.</p>
+            )}
           </section>
         </div>
       </div>
@@ -398,8 +517,31 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
   );
 }
 
-function Details({ coin, watched, onWatch }: { coin: Coin; watched: boolean; onWatch: () => void }) {
+const PROFILE = [
+  { id: "trade", label: "Buy / Sell" },
+  { id: "feed", label: "Live trades" },
+  { id: "about", label: "Profile" },
+] as const;
+
+function Details({
+  coin,
+  watched,
+  onWatch,
+  held,
+  trades,
+  onTraded,
+  onCreator,
+}: {
+  coin: Coin;
+  watched: boolean;
+  onWatch: () => void;
+  held: number;
+  trades: Trade[] | null;
+  onTraded: (side: "buy" | "sell") => void;
+  onCreator: (a: Address) => void;
+}) {
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState<(typeof PROFILE)[number]["id"]>("trade");
   const stats = [
     ["Market cap", money(coin.marketCap)],
     ["Liquidity", money(coin.liquidity)],
@@ -420,8 +562,15 @@ function Details({ coin, watched, onWatch }: { coin: Coin; watched: boolean; onW
           {watched ? "★ Tracked" : "☆ Track"}
         </button>
       </div>
-      <p className="mt-2 text-2xl font-bold tabular-nums">{money(coin.priceUsd)}</p>
-      {coin.pair && <p className={`text-sm font-semibold ${tone(coin.change24h)}`}>{percent(coin.change24h)} in 24h</p>}
+      <p className="mt-2 flex items-baseline gap-2">
+        <span className="text-2xl font-bold tabular-nums">{money(coin.priceUsd)}</span>
+        {coin.pair && <span className={`text-sm font-semibold ${tone(coin.change24h)}`}>{percent(coin.change24h)} in 24h</span>}
+      </p>
+      {held > 0 && (
+        <p className="text-xs font-semibold text-sun tabular-nums">
+          You hold {Math.round(held).toLocaleString("en-US")} · {money(held * coin.priceUsd)}
+        </p>
+      )}
 
       {coin.warnings.map((w) => (
         <p key={w} className="mt-2 rounded-xl bg-[#ff5d73]/20 px-3 py-2 text-xs font-semibold">
@@ -441,7 +590,19 @@ function Details({ coin, watched, onWatch }: { coin: Coin; watched: boolean; onW
         </div>
       </div>
 
-      <dl className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 mb-2 flex gap-1" role="group" aria-label="Token sections">
+        {PROFILE.map((p) => (
+          <button key={p.id} type="button" aria-pressed={view === p.id} onClick={() => setView(p.id)} className={`${pill(view === p.id)} flex-1 !px-1 !text-xs`}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      {view === "trade" && <TradePanel token={coin} warnings={coin.warnings} onTraded={onTraded} />}
+      {view === "feed" && <Feed coin={coin} trades={trades} />}
+
+      <div className={view === "about" ? "" : "hidden"}>
+      <dl className="grid grid-cols-2 gap-2">
         {stats.map(([k, v]) => (
           <div key={k} className="rounded-xl bg-white/6 px-2.5 py-1.5">
             <dt className="text-[0.7rem] text-white/55">{k}</dt>
@@ -463,16 +624,47 @@ function Details({ coin, watched, onWatch }: { coin: Coin; watched: boolean; onW
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         {[
-          ["Trade on Genius", `https://genius.fun/token/${coin.address}`],
+          ["View on Genius", `https://genius.fun/token/${coin.address}`],
           ["BscScan", `https://bscscan.com/token/${coin.address}`],
           ...(coin.pair ? [["DexScreener", `https://dexscreener.com/bsc/${coin.pair}`]] : []),
+          ...coin.links.map(([k, url]) => [k[0].toUpperCase() + k.slice(1), url]),
         ].map(([label, href], i) => (
           <a key={label} href={href} target="_blank" rel="noopener noreferrer" className={`${pill(i === 0)} !text-xs`}>
             {label} ↗
           </a>
         ))}
       </div>
-      {coin.description && <p className="mt-3 text-xs leading-relaxed text-white/65">{coin.description}</p>}
+      {coin.description && <p className="mt-3 text-xs leading-relaxed break-words text-white/65">{coin.description}</p>}
+      {coin.creator && (
+        <button type="button" onClick={() => onCreator(coin.creator!)} className="mt-3 w-full rounded-xl bg-white/6 px-3 py-2 text-left text-xs hover:bg-white/12">
+          <span className="text-white/55">Created by </span>
+          <span className="font-mono">{short(coin.creator)}</span>
+          <span className="float-right font-bold">Creator profile ›</span>
+        </button>
+      )}
+      </div>
     </div>
+  );
+}
+
+function Feed({ coin, trades }: { coin: Coin; trades: Trade[] | null }) {
+  if (coin.graduated) return <p className="text-xs text-white/65">The live feed covers bonding-curve trades. This token now trades on PancakeSwap.</p>;
+  if (!trades) return <p className="text-xs text-white/65">Listening for trades on the chain…</p>;
+  if (!trades.length) return <p className="text-xs text-white/65">No trades in about the last hour. Be the first.</p>;
+  return (
+    <ol className="max-h-72 space-y-1 overflow-y-auto overscroll-contain text-xs tabular-nums">
+      {trades.map((t) => (
+        <li key={t.id}>
+          <a className="flex items-center gap-2 rounded-lg bg-white/6 px-2 py-1 hover:bg-white/12" href={`https://bscscan.com/tx/${t.hash}`} target="_blank" rel="noopener noreferrer">
+            <span className={`w-8 font-bold ${t.buy ? "text-sun" : "text-[#ff8fa0]"}`}>{t.buy ? "Buy" : "Sell"}</span>
+            <span className="flex-1 truncate">
+              {+t.volume.toPrecision(3)} {coin.quoteSymbol} · {amountText(BigInt(Math.round(t.tokens)), 0)}
+            </span>
+            <span className="font-mono text-white/55">{short(t.who)}</span>
+            <span className="w-7 text-right text-white/45">{age(t.time)}</span>
+          </a>
+        </li>
+      ))}
+    </ol>
   );
 }

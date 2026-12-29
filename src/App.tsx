@@ -417,11 +417,11 @@ export default function App() {
         <p className="mt-2 text-sm">Keep scrolling to lift off</p>
       </div>
 
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-3 p-4 sm:px-8 sm:py-6">
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-3 p-4 max-[420px]:gap-1 max-[420px]:p-2 sm:px-8 sm:py-6">
         <button
           type="button"
           onClick={() => go(0)}
-          className="pointer-events-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-ink/90 py-1.5 pr-3 pl-1.5 font-display text-base sm:pr-5 sm:pl-2 sm:text-xl leading-none text-sun transition-colors hover:bg-ink focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[var(--fg)]"
+          className="pointer-events-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-ink/90 py-1.5 pr-3 pl-1.5 font-display text-base max-[420px]:text-sm sm:pr-5 sm:pl-2 sm:text-xl leading-none text-sun transition-colors hover:bg-ink focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[var(--fg)]"
         >
           <Logo className="size-7 sm:size-9" title="" />
           Crypto Junkie
