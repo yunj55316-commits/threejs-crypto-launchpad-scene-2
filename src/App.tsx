@@ -10,6 +10,11 @@ import { Curve } from "./components/Curve";
 import { Manifest } from "./components/Manifest";
 import { findCurve } from "./launch/chain";
 import { WalletButton } from "./wallet/WalletButton";
+import { ChartsButton } from "./components/ChartsButton";
+import { Cinema, type CinemaHandle } from "./components/Cinema";
+import { CommandPalette, type Command } from "./components/CommandPalette";
+import { Alive } from "./fx/Alive";
+import { sfx } from "./fx/sound";
 import { Market } from "./market/Market";
 import { toggleWatch, watched } from "./market/data";
 import { launchLink, readLaunch, SAMPLES, type Launch } from "./lib/launch";
@@ -119,9 +124,14 @@ export default function App() {
   const scene = useRef<SceneHandle | null>(null);
   const scroll = useRef<ReturnType<typeof createScroll> | null>(null);
   const busy = useRef(false);
+  const cinema = useRef<CinemaHandle>(null);
+  const [film, setFilm] = useState(false);
+  const [palette, setPalette] = useState(false);
 
   const active = flying === 0 ? own : SAMPLES[flying - 1];
   const ticker = active.ticker || "?";
+  const tickerRef = useRef(ticker);
+  tickerRef.current = ticker;
 
   const matches = record && record.name === active.name.trim() && record.ticker === active.ticker ? record : null;
 
@@ -133,6 +143,7 @@ export default function App() {
     const b = new Color();
 
     const onFrame = (c: number) => {
+      cinema.current?.update(c, tickerRef.current);
       const i = Math.min(Math.floor(c), SKY.length - 2);
       const f = c - i;
       a.lerpColors(SKY[i][0], SKY[i + 1][0], f);
@@ -274,6 +285,7 @@ export default function App() {
           setLive(next);
           if (last !== null && next.progress !== last) {
             scene.current?.react(next.progress > last ? "buy" : "sell");
+            (next.progress > last ? sfx.buy : sfx.sell)();
             if (next.progress > last) scene.current?.boost(0.8);
           }
           last = next.progress;
@@ -338,13 +350,67 @@ export default function App() {
       setCount(null);
       if (stayed) {
         scene.current?.boost(1.2);
-        await s.glide(7, 19000);
+        await s.glide(7, 24000);
       }
     }
     busy.current = false;
   }, []);
 
+  /* The whole flight, hands free, start to finish */
+  const playFilm = useCallback(async () => {
+    const s = scroll.current;
+    if (!s || busy.current) return;
+    busy.current = true;
+    (document.activeElement as HTMLElement | null)?.blur();
+    setFilm(true);
+    s.jump(0);
+    scene.current?.boost(0.6);
+    await wait(400);
+    await s.glide(7, 44000);
+    setFilm(false);
+    busy.current = false;
+  }, []);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+
+  const toggleSound = () => {
+    if (voice) hush();
+    else speak("Hi! It's me. Good to have you here.", true);
+    try {
+      localStorage.setItem("cj-voice", voice ? "off" : "on");
+    } catch {
+      /* storage blocked */
+    }
+    setVoice(!voice);
+  };
+
+  // Leaving the market first, so the flight is actually on screen
+  const fly = (run: () => void) => () => {
+    closeMarket();
+    window.setTimeout(run, 60);
+  };
+  const commands: Command[] = [
+    { id: "film", icon: "🎬", label: "Play the 3D film", hint: "All six cut scenes", run: fly(() => void playFilm()) },
+    { id: "charts", icon: "📊", label: "Open charts", hint: "Live 3D candlesticks", run: () => setMarket({}) },
+    { id: "create", icon: "✨", label: "Create a token", hint: "Back to the launch card", run: fly(() => void go(0)) },
+    { id: "launch", icon: "🚀", label: "Countdown and lift off", hint: "Ride to the moon", run: fly(() => void ride()) },
+    ...STATIONS.slice(1).map((s) => ({ id: s.label, icon: "📍", label: `Go to ${s.label}`, hint: "Flight path", run: fly(() => void go(s.c)) })),
+    { id: "poke", icon: "👉", label: "Poke the mascot", hint: "It will answer", run: () => scene.current?.react("poke") },
+    { id: "boost", icon: "🔥", label: "Fire the boosters", hint: "Just for fun", run: () => scene.current?.boost(1.5) },
+    { id: "sound", icon: voice ? "🔇" : "🔊", label: voice ? "Sound off" : "Sound on", hint: "Voice and effects", run: toggleSound },
+  ];
+
   const trade = (next: number) => {
+    if (next !== fill) (next > fill ? sfx.buy : sfx.sell)();
     if (next > fill) scene.current?.boost(next >= 1 ? 1.5 : 0.7);
     setFill(next);
   };
@@ -429,12 +495,24 @@ export default function App() {
         <div className="flex items-center justify-end gap-1.5 sm:gap-2">
           <button
             type="button"
-            onClick={() => setMarket({})}
-            aria-label="Open the market"
-            className="pointer-events-auto rounded-full bg-sun px-3 py-2 text-xs leading-5 font-bold whitespace-nowrap text-ink hover:bg-[#d0f255] sm:py-2.5 sm:text-sm"
+            onClick={() => void playFilm()}
+            aria-label="Play the 3D film"
+            title="Play the 3D film"
+            className="pointer-events-auto rounded-full bg-ink/90 px-3 py-2 text-xs leading-5 font-bold whitespace-nowrap text-white hover:bg-ink max-[520px]:hidden sm:py-2.5 sm:text-sm"
           >
-            <span aria-hidden>📈</span>
-            <span className="max-sm:hidden"> Market</span>
+            <span aria-hidden>🎬</span>
+            <span className="max-xl:hidden"> Film</span>
+          </button>
+          <ChartsButton onClick={() => setMarket({})} />
+          <button
+            type="button"
+            onClick={() => setPalette(true)}
+            aria-label="Quick actions"
+            title="Quick actions (Ctrl K)"
+            className="pointer-events-auto rounded-full bg-ink/90 px-3 py-2 text-xs leading-5 font-bold text-white hover:bg-ink max-sm:hidden sm:py-2.5 sm:text-sm"
+          >
+            <span aria-hidden>⌘</span>
+            <span aria-hidden className="max-xl:hidden"> K</span>
           </button>
           <WalletButton
             onLaunch={() => {
@@ -445,18 +523,9 @@ export default function App() {
           <button
             type="button"
             aria-pressed={voice}
-            onClick={() => {
-              if (voice) hush();
-              else speak("Hi! It's me. Good to have you here.", true);
-              try {
-                localStorage.setItem("cj-voice", voice ? "off" : "on");
-              } catch {
-                /* storage blocked */
-              }
-              setVoice(!voice);
-            }}
-            title={voice ? "Voice on" : "Voice off"}
-            aria-label="Mascot voice"
+            onClick={toggleSound}
+            title={voice ? "Sound on" : "Sound off"}
+            aria-label="Sound and mascot voice"
             className="pointer-events-auto rounded-full bg-ink/90 px-3 py-2 text-xs leading-5 font-bold text-white hover:bg-ink sm:py-2.5 sm:text-sm"
           >
             <span aria-hidden>{voice ? "🔊" : "🔇"}</span>
@@ -496,7 +565,10 @@ export default function App() {
         role="status"
         className="pointer-events-none fixed top-0 left-0 z-[15] w-max max-w-[13rem] rounded-2xl bg-cream px-3.5 py-2 text-center text-sm font-bold text-ink opacity-0 shadow-xl transition-opacity duration-300"
       />
+      <Cinema ref={cinema} film={film} onStop={() => setFilm(false)} />
       {market && <Market initial={market.token} onClose={closeMarket} />}
+      <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
+      <Alive />
       {passport && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/60 p-3 lg:hidden" onClick={() => setPassport(false)}>
           <div onClick={(e) => e.stopPropagation()} className="max-h-full overflow-y-auto">
@@ -544,6 +616,9 @@ export default function App() {
             </button>
             <button type="button" onClick={() => setMarket({})} className="btn btn-plain">
               Trending in 3D
+            </button>
+            <button type="button" onClick={() => void playFilm()} className="btn btn-plain">
+              🎬 Watch the film
             </button>
             <button type="button" onClick={() => scene.current?.replay()} className="btn btn-plain">
               Replay 2D to 3D

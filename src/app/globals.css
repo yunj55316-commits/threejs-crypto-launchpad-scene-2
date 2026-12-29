@@ -118,3 +118,184 @@
     overflow-y: auto;
   }
 }
+
+/* The living layer */
+@layer components {
+  .charts-btn {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 999px;
+    padding: 2px;
+    box-shadow: 0 0 22px -4px rgb(191 226 60 / 0.65);
+    transition: box-shadow 0.2s, scale 0.2s, translate 0.15s;
+  }
+  .charts-btn::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -150% -20%;
+    background: conic-gradient(#bfe23c, #3ee6c1, #7b5cff, #ff9fc4, #ffc42b, #bfe23c);
+    animation: spin 3.2s linear infinite;
+  }
+  .charts-btn:hover {
+    scale: 1.06;
+    box-shadow: 0 0 34px -2px rgb(123 92 255 / 0.9);
+  }
+  .charts-btn:active {
+    scale: 0.96;
+  }
+  .charts-btn:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
+  }
+  .charts-btn-face {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    border-radius: inherit;
+    background: #0b0e22;
+    padding: 0.4rem 0.8rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  @media (min-width: 40rem) {
+    .charts-btn-face {
+      padding-block: 0.55rem;
+    }
+  }
+  .candle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: breathe 1.7s ease-in-out infinite;
+  }
+  .live-dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 999px;
+    background: #ff5d73;
+    animation: live 1.4s ease-out infinite;
+  }
+  .pop-in {
+    animation: pop 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+  .panel-left {
+    animation: slide-left 0.55s 0.35s cubic-bezier(0.2, 0.9, 0.2, 1) backwards;
+  }
+  .panel-right {
+    animation: slide-right 0.55s 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) backwards;
+  }
+  /* The hyperspace wipe into the charts */
+  .wipe {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    background: radial-gradient(circle, #1b1650 0%, #07071c 70%);
+    animation: wipe 1.15s ease-in forwards;
+  }
+  .wipe::before {
+    content: "";
+    position: absolute;
+    inset: -50%;
+    background: repeating-conic-gradient(from 0deg, transparent 0 4deg, rgb(123 92 255 / 0.5) 4.3deg, transparent 4.8deg 9deg);
+    -webkit-mask: radial-gradient(circle, transparent 8%, #000 40%);
+    mask: radial-gradient(circle, transparent 8%, #000 40%);
+    animation: warp 1.15s cubic-bezier(0.6, 0, 1, 1) forwards;
+  }
+  .ticker-run {
+    animation: ticker 45s linear infinite;
+  }
+  .ticker:hover .ticker-run,
+  .ticker:focus-within .ticker-run {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scaleY(0.6) translateY(-2px);
+  }
+}
+@keyframes live {
+  from {
+    box-shadow: 0 0 0 0 rgb(255 93 115 / 0.7);
+  }
+  to {
+    box-shadow: 0 0 0 0.45rem rgb(255 93 115 / 0);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+@keyframes slide-left {
+  from {
+    opacity: 0;
+    translate: -3rem 0;
+  }
+}
+@keyframes slide-right {
+  from {
+    opacity: 0;
+    translate: 3rem 0;
+  }
+}
+@keyframes wipe {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes warp {
+  from {
+    scale: 0.4;
+    rotate: 0deg;
+  }
+  to {
+    scale: 2.2;
+    rotate: 25deg;
+  }
+}
+@keyframes ticker {
+  to {
+    translate: -50% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .charts-btn::before,
+  .candle,
+  .live-dot,
+  .pop-in,
+  .panel-left,
+  .panel-right,
+  .ticker-run {
+    animation: none;
+  }
+  .wipe {
+    display: none;
+  }
+}
+
+/* Room between chapters, so each cut scene plays on a clear screen */
+@media (prefers-reduced-motion: no-preference) {
+  main > [data-chapter]:not(:last-child) {
+    margin-bottom: 75svh;
+  }
+}

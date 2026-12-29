@@ -5,7 +5,9 @@ import { usePortfolio } from "../trade/usePortfolio";
 import { useSession } from "../wallet/session";
 import { curveTrades, type Trade } from "./chain";
 import { discover, loadCandles, loadCoins, money, percent, TIMEFRAMES, toggleWatch, unique, watched, type Candle, type Coin, type Timeframe } from "./data";
-import { createMarketScene, type Hover, type MarketScene, type Mode } from "./scene";
+import { createMarketScene, type ChartStyle, type Hover, type MarketScene, type Mode } from "./scene";
+import { loadAlerts, saveAlerts, Stats, TickerTape, Toolbar, ViewSwitch, type Alert } from "./Deck";
+import { sfx } from "../fx/sound";
 
 const TABS = [
   { id: "trending", label: "Trending" },
@@ -70,6 +72,14 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
   const held = (c: Coin) => portfolio?.held.get(c.address) ?? 0;
 
   const coin = coins.find((c) => c.address.toLowerCase() === selected?.toLowerCase()) ?? null;
+
+  const [chartStyle, setChartStyle] = useState<ChartStyle>("candles");
+  const [trend, setTrend] = useState(true);
+  const [orbit, setOrbit] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [alerts, setAlerts] = useState(loadAlerts);
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const announce = (text: string) => setToast({ id: Date.now(), text });
 
   const isWatched = (a: string) => watch.some((w) => w.toLowerCase() === a.toLowerCase());
 
@@ -167,6 +177,71 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
   useEffect(() => scene.current?.setCoins(ranked), [ranked]);
   useEffect(() => scene.current?.select(coin?.address ?? null), [coin?.address, ranked]);
   useEffect(() => scene.current?.setMode(mode), [mode]);
+  useEffect(() => scene.current?.setStyle(chartStyle), [chartStyle]);
+  useEffect(() => scene.current?.setTrend(trend), [trend]);
+  useEffect(() => scene.current?.setOrbit(orbit), [orbit]);
+  useEffect(() => sfx.whoosh(), []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const setAlert = (address: string, next: Alert | null) => {
+    const all = { ...alerts };
+    if (next) all[address] = next;
+    else delete all[address];
+    saveAlerts(all);
+    setAlerts(all);
+    if (next) announce(`🔔 Watching for ${money(next.price)}`);
+  };
+
+  // Every price refresh is checked against the alerts
+  useEffect(() => {
+    const hit = coins.find((c) => {
+      const a = alerts[c.address];
+      return a && c.priceUsd > 0 && (a.above ? c.priceUsd >= a.price : c.priceUsd <= a.price);
+    });
+    if (!hit) return;
+    const all = { ...alerts };
+    delete all[hit.address];
+    saveAlerts(all);
+    setAlerts(all);
+    announce(`🔔 $${hit.symbol} reached ${money(hit.priceUsd)}`);
+    sfx.alert();
+    if (hit.address === coin?.address) scene.current?.pulse(true, 0.5, true);
+  }, [coins, alerts]);
+
+  const snapshot = async () => {
+    const blob = await scene.current?.snapshot();
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${(coin?.symbol ?? "market").toLowerCase()}-chart.png`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    announce("📸 Picture saved");
+  };
+
+  // Keys: 1 2 3 views, ↑ ↓ tokens, F focus, O orbit
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.("input, textarea, select")) return;
+      const view = ({ "1": "chart", "2": "curve", "3": "galaxy" } as const)[e.key];
+      if (view) setMode(view);
+      else if (e.key.toLowerCase() === "f") setFocus((f) => !f);
+      else if (e.key.toLowerCase() === "o") setOrbit((o) => !o);
+      else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && list.length) {
+        e.preventDefault();
+        const i = list.findIndex((c) => c.address === coin?.address);
+        pick(list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length].address);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [list, coin?.address]);
 
   // The chart of the selected token, refreshed while it is on screen
   const latest = useRef(coin);
@@ -223,7 +298,21 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
           const trades = await curveTrades(latest.current!);
           if (stopped) return;
           const fresh = seen ? trades.filter((t) => !seen!.has(t.id)) : trades.slice(-4);
-          fresh.slice(-8).forEach((t, i) => window.setTimeout(() => !stopped && scene.current?.pulse(t.buy, t.volume), i * 350));
+          const goal = latest.current!.goal;
+          // A whale is one trade worth 3% or more of the whole curve. The first load stays quiet.
+          const big = seen ? fresh.filter((t) => goal > 0 && t.volume >= goal * 0.03).sort((a, b) => b.volume - a.volume)[0] : undefined;
+          if (big) {
+            scene.current?.whale(big.buy);
+            sfx.whale();
+            announce(`🐋 Whale ${big.buy ? "buy" : "sell"}: ${+big.volume.toFixed(3)} ${latest.current!.quoteSymbol}`);
+          }
+          fresh.slice(-8).forEach((t, i) =>
+            window.setTimeout(() => {
+              if (stopped) return;
+              scene.current?.pulse(t.buy, t.volume);
+              if (seen && i < 3) (t.buy ? sfx.buy : sfx.sell)();
+            }, i * 350),
+          );
           seen = new Set(trades.map((t) => t.id));
           setFeed({ token, trades: trades.slice(-40).reverse() });
         }
@@ -278,6 +367,9 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
 
   return (
     <div data-lenis-prevent role="dialog" aria-modal="true" aria-label="Genius.fun market" className="fixed inset-0 z-50 overflow-hidden bg-[#07071c] text-white">
+      <div aria-hidden className="wipe">
+        <p className="relative font-display text-4xl text-sun sm:text-6xl">Entering the charts</p>
+      </div>
       <canvas
         ref={canvas}
         role="img"
@@ -288,18 +380,11 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
       <div className="pointer-events-none absolute inset-0 flex flex-col gap-2 p-2 sm:p-3">
         <header className="pointer-events-auto flex flex-wrap items-center gap-2">
           <h2 className="mr-1 font-display text-xl leading-none text-sun sm:text-2xl">Genius market</h2>
-          <div className="flex gap-1" role="group" aria-label="View">
-            <button type="button" aria-pressed={mode === "chart"} onClick={() => setMode("chart")} className={pill(mode === "chart")}>
-              Chart
-            </button>
-            <button type="button" aria-pressed={mode === "curve"} onClick={() => setMode("curve")} className={pill(mode === "curve")}>
-              Curve
-            </button>
-            <button type="button" aria-pressed={mode === "galaxy"} onClick={() => setMode("galaxy")} className={pill(mode === "galaxy")}>
-              Galaxy
-            </button>
-          </div>
-          <button type="button" onClick={() => scene.current?.resetView()} className={`${pill(false)} max-sm:hidden`}>
+          <ViewSwitch mode={mode} onMode={setMode} />
+          <button type="button" onClick={() => {
+              setOrbit(false);
+              scene.current?.resetView();
+            }} className={`${pill(false)} max-sm:hidden`}>
             Reset view
           </button>
           <form onSubmit={track} className="order-last flex w-full gap-1 sm:order-none sm:ml-auto sm:w-auto">
@@ -339,7 +424,7 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
           {/* Token list */}
           <section
             aria-label="Tokens"
-            className={`panel pointer-events-auto order-3 flex min-h-0 flex-col p-2 max-lg:h-[44%] max-lg:landscape:h-auto max-lg:landscape:w-64 lg:order-1 lg:w-72 ${panel === "list" ? "" : "max-lg:hidden"}`}
+            className={`panel panel-left pointer-events-auto order-3 flex min-h-0 flex-col p-2 ${focus ? "!hidden" : ""} max-lg:h-[40%] max-lg:landscape:h-auto max-lg:landscape:w-64 lg:order-1 lg:w-72 ${panel === "list" ? "" : "max-lg:hidden"}`}
           >
             <div className="flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Sort tokens">
               {TABS.map((t) => (
@@ -439,30 +524,39 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
             <div ref={stage} className="relative min-h-0 flex-1">
               {noGl && <p className="absolute inset-0 grid place-items-center p-4 text-center">The 3D chart needs WebGL, which is off in this browser. The list and details still work.</p>}
             </div>
-            {mode !== "galaxy" ? (
-              <div className="pointer-events-auto flex flex-col items-center gap-1">
-                <div className={`flex max-w-full gap-1 overflow-x-auto ${mode === "curve" ? "hidden" : ""}`} role="group" aria-label="Candle size">
-                  {frames.map((f) => (
-                    <button key={f.id} type="button" aria-pressed={frame === f.id} onClick={() => setFrame(f.id)} className={`${pill(frame === f.id)} !px-2.5 !py-1 !text-xs`}>
-                      {f.id}
-                    </button>
-                  ))}
-                </div>
-                <p className="max-w-full rounded-full bg-ink/80 px-3 py-0.5 text-center text-xs text-white/70 [@media(max-height:500px)]:sr-only">
+            <div className="pointer-events-auto flex min-w-0 flex-col items-center gap-1">
+              {mode === "chart" && <Stats candle={last} />}
+              {mode === "galaxy" && <p className="rounded-full bg-ink/80 px-3 py-1 text-center text-xs text-white/75">Bigger coins trade more. Ring: green up, red down. Tap one to chart it.</p>}
+              <Toolbar
+                mode={mode}
+                frames={frames}
+                frame={frame}
+                onFrame={setFrame}
+                style={chartStyle}
+                onStyle={setChartStyle}
+                trend={trend}
+                onTrend={() => setTrend((t) => !t)}
+                orbit={orbit}
+                onOrbit={() => setOrbit((o) => !o)}
+                focus={focus}
+                onFocus={() => setFocus((f) => !f)}
+                onSnapshot={() => void snapshot()}
+                coin={coin}
+                alert={coin ? alerts[coin.address] : undefined}
+                onAlert={(a) => coin && setAlert(coin.address, a)}
+              />
+              {mode !== "galaxy" && (
+                <p className="max-w-full rounded-full bg-ink/80 px-3 py-0.5 text-center text-xs text-white/70 max-sm:sr-only [@media(max-height:560px)]:sr-only">
                   {mode === "curve" ? "Every buy moves the gem up the curve. At the top the token moves to PancakeSwap." : source}
                 </p>
-              </div>
-            ) : (
-              <p className="self-center rounded-full bg-ink/80 px-3 py-1 text-center text-xs text-white/75">
-                Bigger coins trade more. Ring: green up, red down. Tap one to chart it.
-              </p>
-            )}
+              )}
+            </div>
           </div>
 
           {/* Selected token */}
           <section
             aria-label="Token details"
-            className={`panel pointer-events-auto order-3 min-h-0 overflow-y-auto overscroll-contain p-3 max-lg:h-[58%] max-lg:landscape:h-auto max-lg:landscape:w-64 lg:w-72 ${panel === "info" ? "" : "max-lg:hidden"}`}
+            className={`panel panel-right pointer-events-auto order-3 min-h-0 overflow-y-auto ${focus ? "!hidden" : ""} overscroll-contain p-3 max-lg:h-[58%] max-lg:landscape:h-auto max-lg:landscape:w-64 lg:w-72 ${panel === "info" ? "" : "max-lg:hidden"}`}
           >
             <button type="button" onClick={() => setPanel("list")} className={`${pill(false)} mb-2 !text-xs lg:hidden`}>
               ‹ All tokens
@@ -487,7 +581,14 @@ export function Market({ initial, onClose }: { initial?: string; onClose: () => 
             )}
           </section>
         </div>
+        {!focus && <TickerTape coins={ranked.filter((c) => !c.warnings.length).slice(0, 14)} onPick={pick} />}
       </div>
+
+      {toast && (
+        <p key={toast.id} role="status" className="panel pop-in pointer-events-none absolute top-24 left-1/2 z-20 w-max max-w-[90vw] -translate-x-1/2 px-5 py-2.5 text-center font-bold">
+          {toast.text}
+        </p>
+      )}
 
       {hover && (
         <div

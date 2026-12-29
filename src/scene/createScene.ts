@@ -9,6 +9,8 @@ import { createBadge } from "./badge";
 import { createEffects } from "./effects";
 import { createLunar } from "./lunar";
 import { createRocket } from "./rocket";
+import { shotAt } from "./cutscene";
+import { createSwarm } from "./swarm";
 import { createWorld, MOON_R, MOON_TOP, MOON_Y, PLANET_R, PLANET_Y } from "./world";
 
 /*
@@ -242,6 +244,7 @@ export function createScene(
     if (ray.intersectObject(alive.object, true).length) alive.react("poke");
     // Any other tap sends a shockwave across the floor
     arena.burst();
+    swarm.excite(0.45);
   };
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointerup", onUp);
@@ -258,6 +261,13 @@ export function createScene(
 
   const clock = { last: performance.now(), t: 0 };
   let c = opts.chapter();
+  const swarm = createSwarm(scene, camera, { calm: opts.calm, lite });
+  // The opening shot swoops in from far out. Touching the page hurries it along.
+  let intro = !opts.calm && c < 0.05 && !document.hidden ? 0 : 1;
+  let hurry = false;
+  const skipIntro = () => (hurry = true);
+  const SKIP = ["pointerdown", "wheel", "keydown", "touchstart"] as const;
+  SKIP.forEach((e) => window.addEventListener(e, skipIntro, { passive: true }));
 
   const loop = () => {
     const now = performance.now();
@@ -318,10 +328,15 @@ export function createScene(
       shot.y += (fit.y - shot.y) * ease;
     }
     const hero = 1 - smooth(0, 0.9, c);
+    const cut = shotAt(opts.calm ? -1 : c);
+    intro = Math.min(1, intro + dt * (hurry ? 2.5 : 0.27));
+    const far = Math.pow(1 - intro, 3);
     sph.set(
-      THREE.MathUtils.lerp(T.r(c) * zoom, shot.d, hero),
-      clamp(T.phi(c) + controls.getPolarAngle() - Math.PI / 2, 0.15, 1.9),
+      THREE.MathUtils.lerp(T.r(c) * zoom, shot.d, hero) * cut.dist * (1 + far * 2.6),
+      clamp(T.phi(c) + controls.getPolarAngle() - Math.PI / 2 + cut.phi - far * 0.5, 0.15, 1.9),
       T.theta(c) +
+        cut.theta -
+        far * 2.8 +
         controls.getAzimuthalAngle() +
         Math.sin(t * 0.22) * 0.05 +
         // A slow victory lap of the landing site
@@ -330,9 +345,12 @@ export function createScene(
     camera.position.copy(target).add(off.setFromSpherical(sph));
     keepOut(PLANET_Y, PLANET_R + 1.1);
     if (c > 5) keepOut(MOON_Y, MOON_R + 1.4);
+    camera.position.x += Math.sin(t * 47) * cut.shake;
+    camera.position.y += Math.cos(t * 59) * cut.shake;
     camera.lookAt(target);
+    camera.rotateZ(cut.roll);
     // A touch of wider lens at speed
-    camera.fov = 32 + (opts.calm ? 0 : speed * 4 + kick * 2);
+    camera.fov = 32 + (opts.calm ? 0 : speed * 4 + kick * 2 + cut.fov + far * 12);
     camera.setViewOffset(
       W,
       H,
@@ -343,6 +361,7 @@ export function createScene(
     );
 
     keepBadgeInFrame(c, narrow);
+    swarm.update(t, dt, g.position, pointer, cut.warp + far * 0.9);
     if (c > 6.93 && !landed) {
       effects.burst(g.position, 1);
       lunar.touchdown();
@@ -385,11 +404,13 @@ export function createScene(
     },
     setMood: alive.setMood,
     react(kind) {
+      swarm.excite(kind === "poke" ? 0.5 : 1);
       alive.react(kind);
       arena.burst();
     },
     boost(strength = 1) {
       if (opts.calm) return;
+      swarm.excite(strength);
       kick = Math.min(1.5, kick + strength);
       if (rocket.group.visible) effects.burst(rocket.group.position, strength * 0.35);
     },
@@ -415,6 +436,7 @@ export function createScene(
       return new Promise((resolve) => out.toBlob(resolve, "image/png"));
     },
     dispose() {
+      SKIP.forEach((e) => window.removeEventListener(e, skipIntro));
       renderer.setAnimationLoop(null);
       ro.disconnect();
       controls.dispose();

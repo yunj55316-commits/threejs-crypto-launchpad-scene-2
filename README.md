@@ -8,9 +8,22 @@ The first screen has a **Create your token** card that stays out of the way of t
 
 An uploaded image drives the 3D mascot and is pinned to **public IPFS** through Pinata. Its link is written on-chain as the token logo, so there is nothing to paste.
 
+## Cut scenes and the living layer
+
+- **Cut scenes** (`src/scene/cutscene.ts`): six scroll-driven camera moves between chapters, with letterbox and title cards. Scrolling back rewinds them.
+- **🎬 Film**: flies the whole story hands free. Any click, key or scroll hands control back.
+- **Opening swoop** on load, a flocking swarm that dodges the cursor, shooting stars and a passing UFO (`src/scene/swarm.ts`).
+- **Ctrl / ⌘ K**: quick actions.
+- **Sound** effects are synthesized (`src/fx/sound.ts`) and follow the sound button.
+- With **reduced motion** turned on, the cut scenes, swoop, trails and wipes are off.
+
+## Charts extras
+
+Open with **Charts** in the header. Candle or area style, EMA on/off, cinematic orbit, focus mode, PNG snapshot, price alerts (only while the charts are open), a ticker tape and a whale when one curve trade is at least 3% of the goal. Keys: `1` `2` `3` views, `↑` `↓` tokens, `F` focus, `O` orbit.
+
 ## Genius market (3D)
 
-Open it with **📈 Market** in the header, **Trending in 3D** on the story page, or link straight to it with `#market` (one token: `#market/0x…`).
+Open it with **Charts** in the header, **Trending in 3D** on the story page, or link straight to it with `#market` (one token: `#market/0x…`).
 
 - **Buy and sell in the app** while a token is on its bonding curve: live quote, price impact, fee and anti-sniper warning, slippage limit, exact-amount approvals and a simulation before your wallet signs. After graduation the panel links to Genius.fun and PancakeSwap.
 - **Token profiles**: Buy / Sell, Live trades (with each trader's wallet) and Profile (stats, socials, creator). Tap the creator to see their other listed launches.

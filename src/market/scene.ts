@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { money, percent, type Candle, type Coin } from "./data";
 
 export type Mode = "chart" | "curve" | "galaxy";
+export type ChartStyle = "candles" | "area";
 export type Hover =
   | { kind: "candle"; candle: Candle; x: number; y: number }
   | { kind: "coin"; coin: Coin; x: number; y: number }
@@ -20,6 +21,14 @@ export type MarketScene = {
   resetView: () => void;
   /** A trade flying into the scene. `own` adds fireworks for the visitor's own trade. */
   pulse: (buy: boolean, strength: number, own?: boolean) => void;
+  setStyle: (style: ChartStyle) => void;
+  setTrend: (on: boolean) => void;
+  /** Slowly swings the camera around the stage */
+  setOrbit: (on: boolean) => void;
+  /** A big trade: a whale swims across the stage */
+  whale: (buy: boolean) => void;
+  /** The current view as a PNG */
+  snapshot: () => Promise<Blob | null>;
   dispose: () => void;
 };
 
@@ -169,6 +178,30 @@ export function createMarketScene(
   trend.frustumCulled = false;
   chart.add(trend);
 
+  /* Area style: a glowing ridge with a curtain of light under it */
+  const areaGeo = new THREE.BufferGeometry();
+  areaGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MAX * 2 * 3), 3));
+  areaGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(MAX * 2 * 3), 3));
+  areaGeo.setIndex(Array.from({ length: MAX - 1 }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
+  const area = new THREE.Mesh(
+    areaGeo,
+    new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  area.frustumCulled = false;
+  const ridge = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 8), new THREE.MeshBasicMaterial(), MAX);
+  ridge.frustumCulled = false;
+  ridge.count = 0;
+  chart.add(area, ridge);
+  let style: ChartStyle = "candles";
+  let showTrend = true;
+
+  /* The last price has a heartbeat */
+  const beacon = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 10), new THREE.MeshBasicMaterial({ color: "#ffc42b" }));
+  const wave = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.29, 40), new THREE.MeshBasicMaterial({ color: "#ffc42b", transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  beacon.add(core, wave);
+  chart.add(beacon);
+
   const lastLine = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: "#ffc42b" }));
   lastLine.scale.set(W, 0.035, 0.035);
   const cross = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.5 }));
@@ -213,7 +246,10 @@ export function createMarketScene(
   function drawCandles() {
     const n = candles.length;
     bodies.count = wicks.count = volumes.count = n;
-    trend.visible = lastLine.visible = lastTag.sprite.visible = n > 0;
+    lastLine.visible = lastTag.sprite.visible = beacon.visible = n > 0;
+    trend.visible = n > 0 && showTrend;
+    area.visible = ridge.visible = n > 1 && style === "area";
+    bodies.visible = wicks.visible = style === "candles" || n < 2;
     prices.forEach((p) => (p.sprite.visible = n > 0 && !p.sprite.userData.covered));
     times.forEach((t) => (t.sprite.visible = n > 0));
     if (!n) return;
@@ -243,6 +279,43 @@ export function createMarketScene(
     }
     pts.needsUpdate = true;
     trendGeo.setDrawRange(0, n);
+    drawArea();
+  }
+
+  const up = new THREE.Vector3(0, 1, 0);
+  const a3 = new THREE.Vector3();
+  const b3 = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  function drawArea() {
+    const n = candles.length;
+    if (style !== "area" || n < 2) return;
+    const rising = candles[n - 1].c >= candles[0].o;
+    const tone = rising ? UP : DOWN;
+    const k = 1 - Math.pow(1 - THREE.MathUtils.clamp(grow, 0, 1), 3);
+    const at = (i: number, out: THREE.Vector3) => out.set(xOf(i), BASE + (yOf(candles[i].c) - BASE) * k, 0.1);
+    const verts = areaGeo.attributes.position as THREE.BufferAttribute;
+    const cols = areaGeo.attributes.color as THREE.BufferAttribute;
+    for (let i = 0; i < n; i++) {
+      at(i, a3);
+      verts.setXYZ(i * 2, a3.x, a3.y, 0.05);
+      verts.setXYZ(i * 2 + 1, a3.x, BASE - 0.4, 0.05);
+      cols.setXYZ(i * 2, tone.r * 0.75, tone.g * 0.75, tone.b * 0.75);
+      cols.setXYZ(i * 2 + 1, 0, 0, 0);
+    }
+    verts.needsUpdate = cols.needsUpdate = true;
+    areaGeo.setDrawRange(0, (n - 1) * 6);
+    ridge.count = n - 1;
+    for (let i = 0; i < n - 1; i++) {
+      at(i, a3);
+      at(i + 1, b3).sub(a3);
+      const len = b3.length();
+      turn.setFromUnitVectors(up, b3.normalize());
+      pos.copy(a3).addScaledVector(b3, len / 2);
+      ridge.setMatrixAt(i, m4.compose(pos, turn, scl.set(0.08, len + 0.05, 0.08)));
+      ridge.setColorAt(i, tone);
+    }
+    ridge.instanceMatrix.needsUpdate = true;
+    ridge.instanceColor!.needsUpdate = true;
   }
 
   function setCandles(next: Candle[], animate: boolean) {
@@ -403,13 +476,54 @@ export function createMarketScene(
     shock.material.opacity = (1 - shockT) * 0.9;
     if (mode === "curve") {
       marker.position.lerp(curveAt(sold), 1 - Math.exp(-dt * 5));
-      markerTag.sprite.position.set(THREE.MathUtils.clamp(marker.position.x, -W / 2 + 3, W / 2 - 3), marker.position.y + 2.1, 0.8);
+      // High on the curve the caption moves beside the gem, clear of the chart title
+      const high = marker.position.y > BASE + H * 0.65;
+      markerTag.sprite.position.set(
+        THREE.MathUtils.clamp(marker.position.x - (high ? 5 : 0), -W / 2 + 3, W / 2 - 3),
+        marker.position.y + (high ? -0.7 : 2.1),
+        0.8,
+      );
       if (!opts.calm) {
         gem.rotation.y = clock * 1.6;
         orbit.rotation.set(clock * 0.9, clock * 0.6, 0);
       }
     }
   }
+
+  /* ---------- Life on the floor ---------- */
+  const MOTES = 220;
+  const motePos = new Float32Array(MOTES * 3);
+  for (let i = 0; i < MOTES; i++) motePos.set([(Math.random() - 0.5) * 60, Math.random() * 18 - 1, (Math.random() - 0.5) * 30 - 4], i * 3);
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+  const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: "#bfe23c", size: 0.13, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(motes);
+
+  const whaleBody = new THREE.MeshStandardMaterial({ color: "#3ee6c1", roughness: 0.35, metalness: 0.2, emissive: "#0d4a3e", transparent: true, opacity: 0.93 });
+  const whale = new THREE.Group();
+  const blob = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, mat: THREE.Material = whaleBody) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    return m;
+  };
+  const eye = new THREE.MeshBasicMaterial({ color: "#07071c" });
+  const tail = new THREE.Group();
+  tail.position.x = -2.2;
+  tail.add(blob(0.7, -0.5, 0, 0, 1.6, 0.6, 0.6), blob(0.6, -1.7, 0.25, 0.55, 0.8, 0.14, 1.1), blob(0.6, -1.7, 0.25, -0.55, 0.8, 0.14, 1.1));
+  whale.add(
+    blob(1.5, 0, 0, 0, 1.75, 0.95, 0.95),
+    blob(1.3, 0.3, -0.35, 0, 1.6, 0.8, 0.9, new THREE.MeshStandardMaterial({ color: "#e8fff8", roughness: 0.5 })),
+    blob(0.5, 0.3, -0.8, 1.4, 1.5, 0.15, 0.8),
+    blob(0.5, 0.3, -0.8, -1.4, 1.5, 0.15, 0.8),
+    blob(0.17, 1.8, 0.1, 1.08, 1, 1, 1, eye),
+    blob(0.17, 1.8, 0.1, -1.08, 1, 1, 1, eye),
+    tail,
+  );
+  whale.visible = false;
+  scene.add(whale);
+  let swim = 1;
+  let heading = 1;
 
   /* ---------- Coins ---------- */
   const disc = new THREE.CylinderGeometry(1, 1, 0.24, 48).rotateX(Math.PI / 2);
@@ -576,8 +690,12 @@ export function createMarketScene(
   }
 
   /* ---------- Camera and input ---------- */
+  // The camera flies in from high and to the side when the market opens
   let theta = 0;
   let phi = 1.42;
+  let arrival = opts.calm ? 1 : 0;
+  let orbiting = false;
+  let swing = 0;
   let zoom = 1;
   let dist = 30;
   const shift = new THREE.Vector2();
@@ -730,7 +848,35 @@ export function createMarketScene(
     aim.y += (cy - aim.y) * ease;
     shift.x += (width / 2 - (free.x - rect.left + free.w / 2) - shift.x) * ease;
     shift.y += (height / 2 - (free.y - rect.top + free.h / 2) - shift.y) * ease;
-    camera.position.setFromSphericalCoords(dist, phi, theta).add(aim);
+    arrival = Math.min(1, arrival + dt * 0.45);
+    const far = Math.pow(1 - arrival, 3);
+    swing += ((orbiting && !pointers.size ? Math.sin(clock * 0.28) * 0.65 : 0) - swing) * (1 - Math.exp(-dt * 2));
+    camera.position.setFromSphericalCoords(dist * (1 + far * 2.2), phi - far * 0.7, theta + swing - far * 1.6).add(aim);
+
+    if (beacon.visible && candles.length) {
+      const i = candles.length - 1;
+      const k = 1 - Math.pow(1 - THREE.MathUtils.clamp(grow, 0, 1), 3);
+      beacon.position.set(xOf(i), BASE + (yOf(candles[i].c) - BASE) * k, 0.45);
+      const beat = opts.calm ? 0.3 : (clock * 0.9) % 1;
+      wave.scale.setScalar(1 + beat * 3);
+      wave.material.opacity = 1 - beat;
+    }
+    if (!opts.calm) {
+      grid.position.z = (clock * 0.7) % 2;
+      for (let i = 0; i < MOTES; i++) {
+        motePos[i * 3 + 1] += dt * (0.3 + (i % 5) * 0.12);
+        motePos[i * 3] += Math.sin(clock + i) * dt * 0.25;
+        if (motePos[i * 3 + 1] > 17) motePos[i * 3 + 1] = -1;
+      }
+      moteGeo.attributes.position.needsUpdate = true;
+    }
+    whale.visible = swim < 1;
+    if (whale.visible) {
+      swim = Math.min(1, swim + dt / 7);
+      whale.position.set((swim * 2 - 1) * 26 * heading, 3.5 + Math.sin(swim * Math.PI * 3) * 1.6, 4.5 + Math.sin(swim * Math.PI) * 1.5);
+      whale.rotation.set(0, heading > 0 ? -0.25 : Math.PI + 0.25, Math.cos(swim * Math.PI * 3) * 0.14);
+      tail.rotation.z = Math.sin(clock * 5) * 0.35;
+    }
     camera.lookAt(aim);
     camera.setViewOffset(width, height, shift.x, shift.y, width, height);
     (scene.fog as THREE.Fog).near = dist + 18;
@@ -744,6 +890,29 @@ export function createMarketScene(
 
   return {
     pulse,
+    setStyle(next) {
+      style = next;
+      drawCandles();
+    },
+    setTrend(on) {
+      showTrend = on;
+      drawCandles();
+    },
+    setOrbit(on) {
+      orbiting = on && !opts.calm;
+    },
+    whale(buy) {
+      if (opts.calm || swim < 1) return;
+      swim = 0;
+      heading = buy ? 1 : -1;
+      whaleBody.color.set(buy ? "#3ee6c1" : "#ff5d73");
+      whaleBody.emissive.set(buy ? "#0d4a3e" : "#4a0d1a");
+    },
+    snapshot() {
+      // The drawing buffer is only readable in the same task as the render
+      renderer.render(scene, camera);
+      return new Promise((resolve) => renderer.domElement.toBlob(resolve, "image/png"));
+    },
     setCoins(next) {
       coins = next;
       assign();
@@ -763,6 +932,7 @@ export function createMarketScene(
       theta = 0;
       phi = 1.42;
       zoom = 1;
+      orbiting = false;
     },
     dispose() {
       renderer.setAnimationLoop(null);
