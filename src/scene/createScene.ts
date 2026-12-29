@@ -47,6 +47,8 @@ export type SceneHandle = {
   /** The current frame composited over the sky, as a PNG. */
   snapshot: (sky: [string, string], caption: string) => Promise<Blob | null>;
   dispose: () => void;
+  /** Stops drawing while another full-screen view covers the canvas */
+  setPaused: (paused: boolean) => void;
   /** Live data that drives how the token creature feels. */
   setMood: (m: Mood) => void;
   react: (kind: "poke" | "buy" | "sell" | "born") => void;
@@ -257,7 +259,7 @@ export function createScene(
   const clock = { last: performance.now(), t: 0 };
   let c = opts.chapter();
 
-  renderer.setAnimationLoop(() => {
+  const loop = () => {
     const now = performance.now();
     const raw = Math.min(0.25, (now - clock.last) / 1000);
     const dt = Math.min(0.05, raw);
@@ -357,7 +359,8 @@ export function createScene(
 
     opts.onFrame(c);
     renderer.render(scene, camera);
-  });
+  };
+  renderer.setAnimationLoop(loop);
 
   let current: Launch | null = null;
   const repaint = () => {
@@ -376,6 +379,10 @@ export function createScene(
       repaint();
     },
     replay: badge.replay,
+    setPaused(paused) {
+      if (!paused) clock.last = performance.now();
+      renderer.setAnimationLoop(paused ? null : loop);
+    },
     setMood: alive.setMood,
     react(kind) {
       alive.react(kind);

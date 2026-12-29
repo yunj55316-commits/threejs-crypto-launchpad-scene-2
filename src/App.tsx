@@ -10,6 +10,8 @@ import { Curve } from "./components/Curve";
 import { Manifest } from "./components/Manifest";
 import { findCurve } from "./launch/chain";
 import { WalletButton } from "./wallet/WalletButton";
+import { Market } from "./market/Market";
+import { toggleWatch, watched } from "./market/data";
 import { launchLink, readLaunch, SAMPLES, type Launch } from "./lib/launch";
 import { createScroll } from "./lib/scroll";
 import { clamp, smooth, track } from "./lib/track";
@@ -69,6 +71,9 @@ const Words = ({ text }: { text: string }) => (
   </>
 );
 
+/* "#market" or "#market/0x…" opens the market, so a chart can be shared as a link */
+const marketFromHash = () => /^#market(?:\/(0x[0-9a-fA-F]{40}))?$/.exec(window.location.hash);
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function App() {
@@ -89,6 +94,10 @@ export default function App() {
     }
   });
   const [passport, setPassport] = useState(false);
+  const [market, setMarket] = useState<{ token?: string } | null>(() => {
+    const m = marketFromHash();
+    return m ? { token: m[1] } : null;
+  });
   const [summon, setSummon] = useState(0);
   const frame = useRef({ x: 0, y: 64, w: window.innerWidth, h: window.innerHeight - 64 });
   const bubble = useRef<HTMLDivElement>(null);
@@ -185,6 +194,25 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const onHash = () => {
+      const m = marketFromHash();
+      setMarket(m ? { token: m[1] } : null);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    scene.current?.setPaused(!!market);
+    if (market) hush();
+  }, [market]);
+
+  const closeMarket = useCallback(() => {
+    if (marketFromHash()) history.replaceState(null, "", window.location.pathname + window.location.search);
+    setMarket(null);
+  }, []);
+
   // Where the create card sits decides where the 3D hero is drawn
   useEffect(() => {
     const card = document.getElementById("create-card")!;
@@ -268,6 +296,8 @@ export default function App() {
 
   const adopt = (r: LaunchRecord, keepArt: boolean) => {
     aliveToken.set(r);
+    // Your own launch is tracked on the market from the start
+    if (!watched().some((a) => a.toLowerCase() === r.address.toLowerCase())) toggleWatch(r.address);
     setRecord(r);
     setFlying(0);
     setOwn((o) => ({ ...o, name: r.name, ticker: r.ticker, icon: keepArt ? o.icon : undefined }));
@@ -397,6 +427,15 @@ export default function App() {
           Crypto Junkie
         </button>
         <div className="flex items-center justify-end gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setMarket({})}
+            aria-label="Open the market"
+            className="pointer-events-auto rounded-full bg-sun px-3 py-2 text-xs leading-5 font-bold whitespace-nowrap text-ink hover:bg-[#d0f255] sm:py-2.5 sm:text-sm"
+          >
+            <span aria-hidden>📈</span>
+            <span className="max-sm:hidden"> Market</span>
+          </button>
           <WalletButton
             onLaunch={() => {
               setFlying(0);
@@ -457,6 +496,7 @@ export default function App() {
         role="status"
         className="pointer-events-none fixed top-0 left-0 z-[15] w-max max-w-[13rem] rounded-2xl bg-cream px-3.5 py-2 text-center text-sm font-bold text-ink opacity-0 shadow-xl transition-opacity duration-300"
       />
+      {market && <Market initial={market.token} onClose={closeMarket} />}
       {passport && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/60 p-3 lg:hidden" onClick={() => setPassport(false)}>
           <div onClick={(e) => e.stopPropagation()} className="max-h-full overflow-y-auto">
@@ -501,6 +541,9 @@ export default function App() {
           <div data-fx="rise" className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 sm:mt-8">
             <button type="button" onClick={() => go(0)} className="btn btn-primary">
               Create your token
+            </button>
+            <button type="button" onClick={() => setMarket({})} className="btn btn-plain">
+              Trending in 3D
             </button>
             <button type="button" onClick={() => scene.current?.replay()} className="btn btn-plain">
               Replay 2D to 3D

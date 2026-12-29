@@ -8,6 +8,28 @@ The first screen has a **Create your token** card that stays out of the way of t
 
 An uploaded image drives the 3D mascot and is pinned to **public IPFS** through Pinata. Its link is written on-chain as the token logo, so there is nothing to paste.
 
+## Genius market (3D)
+
+Open it with **📈 Market** in the header, **Trending in 3D** on the story page, or link straight to it with `#market` (one token: `#market/0x…`).
+
+- **Chart view**: 3D candlesticks with volume and a trend line, 1m to 1d, hover for open, high, low, close and volume, with a ring of coins around the stage.
+- **Galaxy view**: every listed coin in 3D, sized by 24h volume (or curve progress), ringed green or red by 24h change.
+- **Lists**: Trending, New, Graduating and Tracked, plus search. Paste a contract address to track it.
+- Drag to orbit, scroll or pinch to zoom, tap a coin to chart it.
+
+**Only real Genius.fun launches are listed.** Each address is checked against the three factories in [Genius.fun's manifest](https://genius.fun/contracts/manifest.json) (`src/market/chain.ts`). That proves where a token came from, not that it is safe. Look-alikes of well-known coins are flagged and ranked last.
+
+**Where the data comes from.** Genius.fun has no public API ([integration docs](https://genius.fun/docs/integrate)), so "Trending" is this app's own score from volume, trades, liquidity, curve progress and age. It is not the ranking on genius.fun.
+
+| Data | Source |
+| --- | --- |
+| Verification, curve progress, logos | BNB Chain |
+| Price, volume, liquidity | DexScreener, then GeckoTerminal |
+| Candles after graduation | GeckoTerminal |
+| Candles on the bonding curve | On-chain trade events, about the last hour |
+
+**Limits.** The free public node keeps about an hour of events, so the app cannot list every past launch. It combines new launches, searches, your tracked addresses and a snapshot in `src/market/seed.json` (the most active of the 22,624 launches made up to the day it was built). The snapshot goes stale; a complete live list needs your own indexer or a paid archive node. The free GeckoTerminal tier allows about 30 requests a minute, so charts can pause briefly.
+
 ## Setup
 
 This is a Next.js app. It needs a server, because the Pinata key must stay private.
